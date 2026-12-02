@@ -9,7 +9,6 @@ import 'package:club_sandwich/features/auth/domain/user_account.dart';
 import 'package:club_sandwich/features/collections/domain/maraude_collection.dart';
 import 'package:club_sandwich/features/concerts/data/concert_providers.dart';
 import 'package:club_sandwich/features/concerts/domain/concert.dart';
-import 'package:club_sandwich/features/consumables/domain/consumable.dart';
 import 'package:club_sandwich/features/encounters/data/encounter_location_service.dart';
 import 'package:club_sandwich/features/encounters/data/encounter_providers.dart';
 import 'package:club_sandwich/features/operations/data/maraude_operation_providers.dart';
@@ -38,8 +37,6 @@ class MaraudeOperationScreen extends ConsumerStatefulWidget {
 class _MaraudeOperationScreenState
     extends ConsumerState<MaraudeOperationScreen> {
   MaraudeOperationalStep? _viewedStep;
-  final Map<String, TextEditingController> _preparationControllers = {};
-  final Map<String, TextEditingController> _distributionControllers = {};
   final ScrollController _stepScrollController = ScrollController();
   final _beneficiaries = TextEditingController();
   final _distributionComment = TextEditingController();
@@ -50,12 +47,7 @@ class _MaraudeOperationScreenState
 
   @override
   void dispose() {
-    for (final controller in [
-      ..._preparationControllers.values,
-      ..._distributionControllers.values,
-      _beneficiaries,
-      _distributionComment,
-    ]) {
+    for (final controller in [_beneficiaries, _distributionComment]) {
       controller.dispose();
     }
     _stepScrollController.dispose();
@@ -162,39 +154,7 @@ class _MaraudeOperationScreenState
   }
 
   void _initializeControllers(MaraudeOperationBundle data) {
-    for (final item in data.consumables) {
-      _preparationControllers.putIfAbsent(
-        'c-${item.id}',
-        () => TextEditingController(
-          text: _number(item.actualQuantity ?? item.plannedQuantity),
-        ),
-      );
-    }
     if (!_distributionInitialized) {
-      final boxAllocations = data.consumables
-          .where((item) => item.unit == InventoryUnit.box)
-          .toList(growable: false);
-      for (final item in boxAllocations) {
-        // What went back to the stock: nothing until the distribution has
-        // been saved once, so the field starts at 0 and the volunteers
-        // count the boxes left in the bags.
-        var returned = 0;
-        if (item.distributedQuantity != null) {
-          returned = item.remainingBoxes;
-        } else if (boxAllocations.length == 1) {
-          final legacyTotal = data.distribution?.distributedBoxes;
-          if (legacyTotal != null) {
-            returned =
-                item.preparedBoxes -
-                (legacyTotal > item.preparedBoxes
-                    ? item.preparedBoxes
-                    : legacyTotal);
-          }
-        }
-        _distributionControllers[item.id] = TextEditingController(
-          text: '$returned',
-        );
-      }
       _beneficiaries.text = '${data.distribution?.estimatedBeneficiaries ?? 0}';
       _distributionComment.text = data.distribution?.incidentComment ?? '';
       _distributionInitialized = true;
@@ -209,14 +169,11 @@ class _MaraudeOperationScreenState
     Concert? concert,
   ) => switch (viewed) {
     MaraudeOperationalStep.preparation => _PreparationStep(
-      data: data,
-      controllers: _preparationControllers,
       saving: _saving,
       active: current == viewed,
       equipmentConfirmed: _equipmentConfirmed,
       onConfirmEquipment: () => setState(() => _equipmentConfirmed = true),
       onValidate: () => _validatePreparation(data),
-      onAddConsumable: () => _addConsumable(data),
     ),
     MaraudeOperationalStep.collection => _CollectionStep(
       data: data,
@@ -229,15 +186,13 @@ class _MaraudeOperationScreenState
     ),
     MaraudeOperationalStep.distribution => _DistributionStep(
       data: data,
-      controllers: _distributionControllers,
       beneficiaries: _beneficiaries,
       comment: _distributionComment,
       saving: _saving,
       recordingEncounter: _recordingEncounter,
       active: current == viewed,
-      onReturnedChanged: () => setState(() {}),
       onRecordEncounter: _recordEncounter,
-      onSave: () => _saveDistribution(data, validate: current == viewed),
+      onSave: () => _saveDistribution(validate: current == viewed),
     ),
     MaraudeOperationalStep.equipmentReturn => _EquipmentReturnStep(
       data: data,
@@ -259,14 +214,6 @@ class _MaraudeOperationScreenState
         .read(maraudeOperationRepositoryProvider)
         .validatePreparation(
           concertId: widget.concertId,
-          consumableQuantities: {
-            for (final item in data.consumables)
-              item.id: _parseDouble(
-                _preparationControllers['c-${item.id}']!.text,
-              ),
-          },
-          // Confirming "tout le matériel" means the planned equipment was
-          // taken - the quantities are no longer typed in by hand.
           equipmentQuantities: {
             for (final item in data.equipment)
               item.id: item.plannedQuantity > item.quantityTotal
@@ -277,53 +224,6 @@ class _MaraudeOperationScreenState
     'Préparation validée.',
     nextStep: MaraudeOperationalStep.collection,
   );
-
-  Future<void> _addConsumable(MaraudeOperationBundle data) async {
-    final catalog = await ref
-        .read(maraudeOperationRepositoryProvider)
-        .fetchConsumableCatalog(widget.concertId);
-    if (!mounted) return;
-    final existingIds = data.consumables
-        .map((item) => item.consumableId)
-        .toSet();
-    final available = catalog
-        .where((item) => !existingIds.contains(item.id))
-        .toList(growable: false);
-    if (available.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            catalog.isEmpty
-                ? 'Aucun consommable disponible dans le stock.'
-                : 'Tous les consommables du stock sont déjà listés.',
-          ),
-        ),
-      );
-      return;
-    }
-    final picked =
-        await showDialog<_PickedResource<MaraudeResourceCatalogConsumable>>(
-          context: context,
-          builder: (_) => _AddResourceDialog<MaraudeResourceCatalogConsumable>(
-            title: 'Ajouter un consommable',
-            items: available,
-            labelFor: (item) =>
-                '${item.name} · ${_number(item.currentQuantity)} ${item.unit.label} en stock',
-            integer: false,
-          ),
-        );
-    if (picked == null) return;
-    await _run(
-      () => ref
-          .read(maraudeOperationRepositoryProvider)
-          .addResourceAllocation(
-            concertId: widget.concertId,
-            consumableId: picked.item.id,
-            quantity: picked.quantity,
-          ),
-      '${picked.item.name} ajouté.',
-    );
-  }
 
   Future<void> _validateStep(MaraudeOperationalStep step) => _run(
     () => ref
@@ -392,36 +292,13 @@ class _MaraudeOperationScreenState
     );
   }
 
-  Future<void> _saveDistribution(
-    MaraudeOperationBundle data, {
-    required bool validate,
-  }) async {
-    final boxAllocations = data.consumables.where(
-      (item) => item.unit == InventoryUnit.box,
-    );
-    final returnedByAllocation = <String, int>{};
-    for (final item in boxAllocations) {
-      final returned = _parseInt(_distributionControllers[item.id]!.text);
-      if (returned > item.preparedBoxes) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '${item.name} : les boîtes remises au stock ne peuvent pas '
-              'dépasser les ${item.preparedBoxes} emportées.',
-            ),
-          ),
-        );
-        return;
-      }
-      returnedByAllocation[item.id] = returned;
-    }
+  Future<void> _saveDistribution({required bool validate}) async {
     await _run(
       () async {
         await ref
             .read(maraudeOperationRepositoryProvider)
             .saveDistribution(
               concertId: widget.concertId,
-              returnedBoxesByAllocation: returnedByAllocation,
               beneficiaries: _parseInt(_beneficiaries.text),
               comment: _distributionComment.text,
             );
@@ -696,47 +573,23 @@ class _StepProgress extends StatelessWidget {
 
 class _PreparationStep extends StatelessWidget {
   const _PreparationStep({
-    required this.data,
-    required this.controllers,
     required this.saving,
     required this.active,
     required this.equipmentConfirmed,
     required this.onConfirmEquipment,
     required this.onValidate,
-    required this.onAddConsumable,
   });
-  final MaraudeOperationBundle data;
-  final Map<String, TextEditingController> controllers;
   final bool saving;
   final bool active;
   final bool equipmentConfirmed;
   final VoidCallback onConfirmEquipment;
   final VoidCallback onValidate;
-  final VoidCallback onAddConsumable;
 
   @override
   Widget build(BuildContext context) => _StepCard(
     title: '1. Préparation',
-    subtitle: 'Confirmez les ressources réellement emportées.',
+    subtitle: 'Confirmez le matériel emporté.',
     children: [
-      Text('Consommables', style: DsTypography.h3),
-      if (data.consumables.isEmpty) const Text('Aucun consommable prévu.'),
-      for (final item in data.consumables)
-        _QuantityRow(
-          label:
-              '${item.name} · stock ${_number(item.availableQuantity)} ${item.unit.label}',
-          controller: controllers['c-${item.id}']!,
-          enabled: active,
-        ),
-      if (active) ...[
-        const SizedBox(height: DsSpacing.sm),
-        OutlinedButton.icon(
-          onPressed: onAddConsumable,
-          icon: const Icon(Icons.add),
-          label: const Text('Ajouter un consommable'),
-        ),
-      ],
-      const SizedBox(height: DsSpacing.lg),
       Text('Matériel', style: DsTypography.h3),
       const SizedBox(height: DsSpacing.xs),
       _YesConfirmation(
@@ -824,37 +677,28 @@ class _CollectionStep extends StatelessWidget {
 class _DistributionStep extends StatelessWidget {
   const _DistributionStep({
     required this.data,
-    required this.controllers,
     required this.beneficiaries,
     required this.comment,
     required this.saving,
     required this.recordingEncounter,
     required this.active,
-    required this.onReturnedChanged,
     required this.onRecordEncounter,
     required this.onSave,
   });
   final MaraudeOperationBundle data;
-  final Map<String, TextEditingController> controllers;
   final TextEditingController beneficiaries;
   final TextEditingController comment;
   final bool saving;
   final bool recordingEncounter;
   final bool active;
-  final VoidCallback onReturnedChanged;
   final VoidCallback onRecordEncounter;
   final VoidCallback onSave;
 
   @override
   Widget build(BuildContext context) {
-    final boxAllocations = data.consumables
-        .where((item) => item.unit == InventoryUnit.box)
-        .toList(growable: false);
     return _StepCard(
       title: '3. Distribution',
-      subtitle:
-          '${data.totalPreparedBoxes} boîtes emportées · '
-          '${boxAllocations.length} ${boxAllocations.length == 1 ? 'référence' : 'références'}',
+      subtitle: '${data.totalCollectedBoxes} plats récoltés à distribuer',
       children: [
         Text('Rencontres', style: DsTypography.h3),
         const SizedBox(height: DsSpacing.xs),
@@ -871,31 +715,13 @@ class _DistributionStep extends StatelessWidget {
         ),
         const Divider(height: DsSpacing.xl),
         Text('Fin de distribution', style: DsTypography.h3),
-        const SizedBox(height: DsSpacing.xs),
-        const Text(
-          'Une fois la distribution terminée, comptez les boîtes qui restent '
-          'dans les sacs et remettez-les au stock. Les boîtes distribuées '
-          'sont calculées automatiquement.',
-        ),
-        const SizedBox(height: DsSpacing.md),
-        if (boxAllocations.isEmpty)
-          const Padding(
-            padding: EdgeInsets.only(bottom: DsSpacing.md),
-            child: Text(
-              'Aucune boîte n’a été emportée pendant la préparation.',
-            ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: DsSpacing.md),
+          child: TextField(
+            controller: beneficiaries,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(labelText: 'Bénéficiaires'),
           ),
-        for (final item in boxAllocations)
-          _ConsumableReturnRow(
-            item: item,
-            controller: controllers[item.id]!,
-            onChanged: onReturnedChanged,
-          ),
-        const Divider(height: DsSpacing.xl),
-        _QuantityRow(
-          label: 'Bénéficiaires',
-          controller: beneficiaries,
-          integer: true,
         ),
         TextField(
           controller: comment,
@@ -915,60 +741,6 @@ class _DistributionStep extends StatelessWidget {
           onPressed: onSave,
         ),
       ],
-    );
-  }
-}
-
-class _ConsumableReturnRow extends StatelessWidget {
-  const _ConsumableReturnRow({
-    required this.item,
-    required this.controller,
-    required this.onChanged,
-  });
-
-  final MaraudeConsumableAllocation item;
-  final TextEditingController controller;
-  final VoidCallback onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final returned = int.tryParse(controller.text) ?? 0;
-    final distributed = item.preparedBoxes - returned;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: DsSpacing.md),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border.all(
-            color: Theme.of(context).colorScheme.outlineVariant,
-          ),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(DsSpacing.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(item.name, style: DsTypography.h3),
-              const SizedBox(height: DsSpacing.xs),
-              Text(
-                '${item.preparedBoxes} ${item.preparedBoxes == 1 ? 'boîte emportée' : 'boîtes emportées'}',
-              ),
-              const SizedBox(height: DsSpacing.md),
-              _QuantityRow(
-                key: ValueKey('returned-${item.id}'),
-                label: 'Boîtes remises au stock',
-                controller: controller,
-                integer: true,
-                onChanged: (_) => onChanged(),
-              ),
-              Text(
-                '${distributed < 0 ? 0 : distributed} '
-                '${distributed == 1 ? 'boîte distribuée' : 'boîtes distribuées'}',
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -1182,12 +954,11 @@ class _SummaryStep extends StatelessWidget {
       children: [
         _InfoRow('Durée', duration),
         _InfoRow('Poids collecté', '${_number(data.totalCollectedWeight)} kg'),
-        _InfoRow('Boîtes emportées', '${data.totalPreparedBoxes}'),
+        _InfoRow('Plats récoltés', '${data.totalCollectedBoxes}'),
         _InfoRow(
           'Boîtes distribuées',
           '${distribution?.distributedBoxes ?? 0}',
         ),
-        _InfoRow('Boîtes restantes', '${distribution?.remainingBoxes ?? 0}'),
         _InfoRow(
           'Bénéficiaires',
           '${distribution?.estimatedBeneficiaries ?? 0}',
@@ -1233,34 +1004,6 @@ class _StepCard extends StatelessWidget {
         const Divider(height: DsSpacing.xl),
         ...children,
       ],
-    ),
-  );
-}
-
-class _QuantityRow extends StatelessWidget {
-  const _QuantityRow({
-    super.key,
-    required this.label,
-    required this.controller,
-    this.enabled = true,
-    this.integer = false,
-    this.onChanged,
-  });
-  final String label;
-  final TextEditingController controller;
-  final bool enabled;
-  final bool integer;
-  final ValueChanged<String>? onChanged;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: DsSpacing.md),
-    child: TextField(
-      controller: controller,
-      enabled: enabled,
-      keyboardType: TextInputType.numberWithOptions(decimal: !integer),
-      onChanged: onChanged,
-      decoration: InputDecoration(labelText: label),
     ),
   );
 }
@@ -1416,14 +1159,6 @@ int _parseInt(String value) {
   return parsed;
 }
 
-double _parseDouble(String value) {
-  final parsed = double.tryParse(value.trim().replaceAll(',', '.'));
-  if (parsed == null || parsed < 0) {
-    throw const FormatException('Saisissez une quantité valide.');
-  }
-  return parsed;
-}
-
 double _tryDouble(String value) =>
     double.tryParse(value.trim().replaceAll(',', '.')) ?? -1;
 String _number(double value) => value == value.roundToDouble()
@@ -1434,109 +1169,4 @@ String _duration(Duration duration) =>
 
 extension on String {
   String ifEmpty(String fallback) => isEmpty ? fallback : this;
-}
-
-class _PickedResource<T> {
-  const _PickedResource(this.item, this.quantity);
-  final T item;
-  final double quantity;
-}
-
-class _AddResourceDialog<T> extends StatefulWidget {
-  const _AddResourceDialog({
-    required this.title,
-    required this.items,
-    required this.labelFor,
-    required this.integer,
-  });
-
-  final String title;
-  final List<T> items;
-  final String Function(T item) labelFor;
-  final bool integer;
-
-  @override
-  State<_AddResourceDialog<T>> createState() => _AddResourceDialogState<T>();
-}
-
-class _AddResourceDialogState<T> extends State<_AddResourceDialog<T>> {
-  T? _selected;
-  final _quantityController = TextEditingController();
-  String? _error;
-
-  @override
-  void dispose() {
-    _quantityController.dispose();
-    super.dispose();
-  }
-
-  void _confirm() {
-    if (_selected == null) {
-      setState(() => _error = 'Choisissez un élément.');
-      return;
-    }
-    final quantity = widget.integer
-        ? (int.tryParse(_quantityController.text.trim())?.toDouble() ?? -1)
-        : _tryDouble(_quantityController.text);
-    if (quantity <= 0) {
-      setState(() => _error = 'Saisissez une quantité valide.');
-      return;
-    }
-    Navigator.pop(context, _PickedResource<T>(_selected as T, quantity));
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.title),
-    content: SizedBox(
-      width: 480,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          DropdownButtonFormField<T>(
-            initialValue: _selected,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Élément'),
-            items: [
-              for (final item in widget.items)
-                DropdownMenuItem(
-                  value: item,
-                  child: Text(
-                    widget.labelFor(item),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-            ],
-            onChanged: (value) => setState(() {
-              _selected = value;
-              _error = null;
-            }),
-          ),
-          const SizedBox(height: DsSpacing.md),
-          TextField(
-            controller: _quantityController,
-            keyboardType: TextInputType.numberWithOptions(
-              decimal: !widget.integer,
-            ),
-            decoration: const InputDecoration(labelText: 'Quantité emportée'),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: DsSpacing.sm),
-            Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          ],
-        ],
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Annuler'),
-      ),
-      FilledButton(onPressed: _confirm, child: const Text('Ajouter')),
-    ],
-  );
 }

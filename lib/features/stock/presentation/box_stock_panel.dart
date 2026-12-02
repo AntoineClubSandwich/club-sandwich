@@ -1,0 +1,189 @@
+import 'package:club_sandwich/core/supabase/supabase_provider.dart';
+import 'package:club_sandwich/design_system/tokens/ds_spacing.dart';
+import 'package:club_sandwich/shared/utils/error_messages.dart';
+import 'package:club_sandwich/shared/widgets/app_state_panel.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:uuid/uuid.dart';
+
+final boxStockProvider = FutureProvider.autoDispose<num?>((ref) async {
+  final row = await ref
+      .watch(supabaseClientProvider)
+      .from('box_stock')
+      .select('quantity, initialized_at')
+      .single();
+  return row['initialized_at'] == null ? null : row['quantity'] as num;
+});
+
+class BoxStockPanel extends ConsumerStatefulWidget {
+  const BoxStockPanel({super.key});
+
+  @override
+  ConsumerState<BoxStockPanel> createState() => _BoxStockPanelState();
+}
+
+class _BoxStockPanelState extends ConsumerState<BoxStockPanel> {
+  bool _saving = false;
+  ({int quantity, String id})? _pendingReceipt;
+
+  Future<void> _record({required bool initialize}) async {
+    final formKey = GlobalKey<FormState>();
+    final quantity = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          initialize ? 'Saisir le stock de départ' : 'Ajouter une livraison',
+        ),
+        content: Form(
+          key: formKey,
+          child: TextFormField(
+            autofocus: true,
+            initialValue: initialize
+                ? null
+                : _pendingReceipt?.quantity.toString(),
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: initialize ? 'Boîtes disponibles' : 'Boîtes reçues',
+            ),
+            validator: (value) {
+              final count = int.tryParse(value?.trim() ?? '');
+              if (count == null ||
+                  count < (initialize ? 0 : 1) ||
+                  count > 2147483647) {
+                return 'Saisissez un nombre de boîtes valide.';
+              }
+              return null;
+            },
+            onSaved: (value) =>
+                Navigator.pop(context, int.parse(value!.trim())),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState!.validate()) {
+                formKey.currentState!.save();
+              }
+            },
+            child: const Text('Enregistrer'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || quantity == null) return;
+    if (!initialize && _pendingReceipt?.quantity != quantity) {
+      _pendingReceipt = (quantity: quantity, id: const Uuid().v4());
+    }
+    setState(() => _saving = true);
+    try {
+      await ref
+          .read(supabaseClientProvider)
+          .rpc<void>(
+            'record_box_stock',
+            params: {
+              'requested_quantity': quantity,
+              'requested_initialization': initialize,
+              if (!initialize) 'requested_receipt_id': _pendingReceipt!.id,
+            },
+          );
+      _pendingReceipt = null;
+      ref.invalidate(boxStockProvider);
+    } catch (error) {
+      if (mounted) {
+        _showMessage(describeError(error, 'Impossible de modifier le stock.'));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _order() async {
+    final subject = Uri.encodeComponent('Club Sandwich – Commande de boîtes');
+    final body = Uri.encodeComponent(
+      'Bonjour,\r\n\r\n'
+      'Nous souhaitons commander [quantité] boîtes pour l’association Club Sandwich. '
+      'Pouvez-vous nous confirmer le tarif et le délai de livraison ?\r\n\r\n'
+      'Merci,\r\nAntoine\r\nClub Sandwich',
+    );
+    final mail = Uri.parse(
+      'mailto:contact@comptoir-du-consommable.com?subject=$subject&body=$body',
+    );
+    try {
+      if (await launchUrl(mail)) return;
+    } catch (_) {
+      // The device may not have a handler for mail links.
+    }
+    if (mounted) {
+      _showMessage(
+        'Ouvrez Outlook pour écrire à contact@comptoir-du-consommable.com.',
+      );
+    }
+  }
+
+  void _showMessage(String message) => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(message)));
+
+  @override
+  Widget build(BuildContext context) {
+    return ref
+        .watch(boxStockProvider)
+        .when(
+          loading: () => const AppLoadingState(label: 'Chargement du stock'),
+          error: (error, _) => AppErrorState(
+            message: describeError(
+              error,
+              'Impossible de charger le stock de boîtes.',
+            ),
+            onRetry: () => ref.invalidate(boxStockProvider),
+          ),
+          data: (quantity) => ListView(
+            padding: const EdgeInsets.all(DsSpacing.xl),
+            children: [
+              Text(
+                quantity == null
+                    ? 'Stock de départ à saisir'
+                    : '$quantity boîtes en stock',
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
+              if (quantity != null && quantity <= 120)
+                const Text(
+                  'Stock bas · Il est temps de recommander des boîtes.',
+                ),
+              const SizedBox(height: DsSpacing.lg),
+              Wrap(
+                spacing: DsSpacing.md,
+                runSpacing: DsSpacing.sm,
+                children: [
+                  FilledButton.icon(
+                    onPressed: _saving
+                        ? null
+                        : () => _record(initialize: quantity == null),
+                    icon: const Icon(Icons.add),
+                    label: Text(
+                      quantity == null
+                          ? 'Saisir le stock de départ'
+                          : 'Ajouter une livraison',
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _order,
+                    icon: const Icon(Icons.mail_outline),
+                    label: const Text('Commander des boîtes'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: DsSpacing.sm),
+              const Text(
+                'Pour envoyer la commande, sélectionnez antoine@clubsandwich-records.com dans Outlook.',
+              ),
+            ],
+          ),
+        );
+  }
+}

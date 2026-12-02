@@ -110,9 +110,7 @@ class _MaraudeCollectionFormDialogState
                 TextFormField(
                   controller: _quantityController,
                   enabled: !_isSubmitting,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
+                  keyboardType: TextInputType.number,
                   textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(
                     labelText: 'Nombre total de plats',
@@ -123,6 +121,10 @@ class _MaraudeCollectionFormDialogState
                     if (quantity == null) return 'La quantité est obligatoire.';
                     if (quantity <= 0) {
                       return 'La quantité doit être supérieure à zéro.';
+                    }
+                    if (quantity != quantity.truncateToDouble() &&
+                        quantity != widget.initialCollection?.quantity) {
+                      return 'Saisissez un nombre entier de plats.';
                     }
                     return null;
                   },

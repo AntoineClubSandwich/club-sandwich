@@ -24,11 +24,11 @@ Deno.serve(async (request) => {
     .lt("claimed_at", new Date(Date.now() - 10 * 60_000).toISOString());
   const { data: deliveries, error } = await supabase
     .from("workflow_email_deliveries")
-    .select(
-      "id, user_id, concert_id, subject, body, attempts, notification_type, " +
-        "concert_artist, concert_date, concert_time, venue_name, venue_address, " +
-        "recipient_first_name, role_label",
-    )
+    .select(`
+      id, user_id, concert_id, subject, body, attempts, notification_type,
+      concert_artist, concert_date, concert_time, venue_name, venue_address,
+      recipient_first_name, role_label
+    `)
     .eq("status", "pending")
     .lte("next_attempt_at", new Date().toISOString())
     .order("created_at")
@@ -137,9 +137,22 @@ async function sendEmail(
 ): Promise<string | null> {
   const appUrl = Deno.env.get("APP_BASE_URL") ??
     "https://club-sandwich-preprod.netlify.app";
-  const actionUrl = message.concertId
+  const isBoxStockAlert = message.notificationType === "box_stock_low";
+  const actionLabel = isBoxStockAlert
+    ? "Commander des boîtes"
+    : "Ouvrir Club Sandwich";
+  const appActionUrl = message.concertId
     ? `${appUrl}/#/maraudes/${message.concertId}`
     : `${appUrl}/#/dashboard`;
+  const actionUrl = isBoxStockAlert ? boxOrderMailto() : appActionUrl;
+  const orderInstructions = isBoxStockAlert
+    ? "Pour envoyer la commande, sélectionnez antoine@clubsandwich-records.com dans Outlook."
+    : "";
+  const textContent = [
+    message.body,
+    `${actionLabel} : ${actionUrl}`,
+    orderInstructions,
+  ].filter(Boolean).join("\n\n");
   const result = await fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
     headers: {
@@ -155,8 +168,13 @@ async function sendEmail(
       },
       to: [{ email: message.email }],
       subject: message.subject,
-      textContent: `${message.body}\n\nOuvrir Club Sandwich : ${actionUrl}`,
-      htmlContent: buildEmailHtml(message, actionUrl),
+      textContent,
+      htmlContent: buildEmailHtml(
+        message,
+        actionUrl,
+        actionLabel,
+        orderInstructions,
+      ),
       tags: ["workflow"],
     }),
   });
@@ -171,6 +189,17 @@ const CARD_STYLE =
   "border:1px solid #e5e5ea;border-top:none;padding:24px 28px;" +
   "border-radius:0 0 12px 12px";
 
+function boxOrderMailto(): string {
+  const subject = encodeURIComponent("Club Sandwich – Commande de boîtes");
+  const body = encodeURIComponent(
+    "Bonjour,\r\n\r\n" +
+      "Nous souhaitons commander [quantité] boîtes pour l’association Club Sandwich. " +
+      "Pouvez-vous nous confirmer le tarif et le délai de livraison ?\r\n\r\n" +
+      "Merci,\r\nAntoine\r\nClub Sandwich",
+  );
+  return `mailto:contact@comptoir-du-consommable.com?subject=${subject}&body=${body}`;
+}
+
 // Every email shares the same header/card/button shell. Mission-sheet
 // emails (the 4 role emails, spec section 5) additionally get the fixed
 // 9-block structure - salutation, role confirmation, a practical-info
@@ -178,11 +207,17 @@ const CARD_STYLE =
 // structured facts enqueue_workflow_email() now captures. Every other
 // notification keeps the plain single-body rendering: that structure is
 // scoped to the role emails specifically, not a general template change.
-function buildEmailHtml(message: EmailMessage, actionUrl: string): string {
+function buildEmailHtml(
+  message: EmailMessage,
+  actionUrl: string,
+  actionLabel: string,
+  orderInstructions: string,
+): string {
   const content = message.notificationType === "mission_sheet"
     ? buildMissionSheetContent(message)
     : renderBodyHtml(message.body);
 
+  const safeActionUrl = escapeHtml(actionUrl);
   return `
     <div style="font-family:Arial,Helvetica,sans-serif;max-width:600px;
       margin:auto;color:#1a1a2e">
@@ -193,12 +228,13 @@ function buildEmailHtml(message: EmailMessage, actionUrl: string): string {
       <div style="${CARD_STYLE}">
         ${content}
         <p style="margin:28px 0 0">
-          <a href="${actionUrl}" style="background:#303b91;color:#fff;
+          <a href="${safeActionUrl}" style="background:#303b91;color:#fff;
             padding:12px 20px;border-radius:8px;text-decoration:none;
             display:inline-block;font-weight:bold">
-            Ouvrir Club Sandwich
+            ${actionLabel}
           </a>
         </p>
+        ${orderInstructions ? `<p>${escapeHtml(orderInstructions)}</p>` : ""}
       </div>
     </div>
   `;

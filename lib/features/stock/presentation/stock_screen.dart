@@ -1,7 +1,7 @@
 import 'package:club_sandwich/design_system/tokens/ds_spacing.dart';
 import 'package:club_sandwich/design_system/tokens/ds_theme.dart';
 import 'package:club_sandwich/design_system/tokens/ds_typography.dart';
-import 'package:club_sandwich/features/consumables/presentation/consumables_screen.dart';
+import 'package:club_sandwich/features/stock/presentation/box_stock_panel.dart';
 import 'package:club_sandwich/features/equipment/presentation/equipment_screen.dart';
 import 'package:flutter/material.dart';
 
@@ -57,7 +57,7 @@ class _StockScreenState extends State<StockScreen> {
                     children: [
                       Text('Stock', style: DsTypography.h1),
                       const Text(
-                        'Gérez séparément les consommables et le matériel durable.',
+                        'Suivez les boîtes et le matériel des maraudes.',
                       ),
                     ],
                   ),
@@ -65,7 +65,7 @@ class _StockScreenState extends State<StockScreen> {
                     segments: const [
                       ButtonSegment(
                         value: StockSection.consumables,
-                        label: Text('Consommables'),
+                        label: Text('Boîtes'),
                         icon: Icon(Icons.shopping_basket_outlined),
                       ),
                       ButtonSegment(
@@ -87,7 +87,7 @@ class _StockScreenState extends State<StockScreen> {
               child: IndexedStack(
                 index: _section.index,
                 children: const [
-                  ConsumablesScreen(embedded: true),
+                  BoxStockPanel(),
                   EquipmentScreen(embedded: true),
                 ],
               ),

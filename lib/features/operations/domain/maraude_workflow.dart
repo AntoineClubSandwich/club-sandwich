@@ -246,8 +246,14 @@ class MaraudeOperationBundle {
   final List<MaraudeStepEvent> history;
 
   int get totalCollectedBoxes => collections
-      .where((line) => line.unit == CollectionUnit.box)
-      .fold(0, (total, line) => total + line.quantity.round());
+      .where(
+        (line) =>
+            line.category == CollectionCategory.preparedMeals &&
+            (line.unit == CollectionUnit.box ||
+                line.unit == CollectionUnit.piece),
+      )
+      .fold<double>(0, (total, line) => total + line.quantity)
+      .round();
 
   int get totalPreparedBoxes => consumables
       .where((item) => item.unit == InventoryUnit.box)

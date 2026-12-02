@@ -1,3 +1,4 @@
+import 'package:club_sandwich/features/collections/domain/maraude_collection.dart';
 import 'package:club_sandwich/features/auth/application/auth_providers.dart';
 import 'package:club_sandwich/features/auth/domain/user_account.dart';
 import 'package:club_sandwich/features/concerts/data/concert_providers.dart';
@@ -156,74 +157,14 @@ void main() {
       expect(find.text('Rencontre enregistrée ✓'), findsOneWidget);
     });
 
-    testWidgets(
-      'Distribution déduit les boîtes distribuées des boîtes remises au stock',
-      (tester) async {
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              currentUserContextProvider.overrideWith(
-                (ref) async => const CurrentUserContext(
-                  profileId: 'user-1',
-                  role: AppUserRole.volunteer,
-                  status: UserAccountStatus.active,
-                ),
-              ),
-              concertDetailsProvider(
-                'maraude-1',
-              ).overrideWith((ref) async => _concert),
-              concertVolunteerSectionProvider('maraude-1').overrideWith(
-                (ref) async => const ConcertVolunteerSectionData(
-                  counts: ConcertVolunteerCounts.empty(),
-                  isAdmin: false,
-                  applications: [],
-                ),
-              ),
-              maraudeOperationBundleProvider(
-                'maraude-1',
-              ).overrideWith((ref) async => _bundle),
-            ],
-            child: const MaterialApp(
-              home: MaraudeOperationScreen(concertId: 'maraude-1'),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.text('50 boîtes emportées · 2 références'), findsOneWidget);
-        expect(find.text('Boîtes alimentaires'), findsOneWidget);
-        expect(find.text('Petites barquettes'), findsOneWidget);
-        // Rien n'a encore été remis au stock : tout est à distribuer.
-        expect(find.text('38 boîtes distribuées'), findsOneWidget);
-        expect(find.text('12 boîtes distribuées'), findsOneWidget);
-        expect(find.text('Boîtes remises au stock'), findsNWidgets(2));
-
-        await tester.enterText(
-          find.byKey(const ValueKey('returned-allocation-1')),
-          '13',
-        );
-        await tester.enterText(
-          find.byKey(const ValueKey('returned-allocation-2')),
-          '11',
-        );
-        await tester.pump();
-
-        expect(find.text('25 boîtes distribuées'), findsOneWidget);
-        expect(find.text('1 boîte distribuée'), findsOneWidget);
-      },
-    );
-
-    testWidgets('la distribution envoie les boîtes remises au stock', (
-      tester,
-    ) async {
-      final repository = _FakeOperationRepository();
+    testWidgets('La distribution affiche les plats récoltés', (tester) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             currentUserContextProvider.overrideWith(
               (ref) async => const CurrentUserContext(
-                profileId: 'admin-1',
-                role: AppUserRole.admin,
+                profileId: 'user-1',
+                role: AppUserRole.volunteer,
                 status: UserAccountStatus.active,
               ),
             ),
@@ -233,11 +174,10 @@ void main() {
             concertVolunteerSectionProvider('maraude-1').overrideWith(
               (ref) async => const ConcertVolunteerSectionData(
                 counts: ConcertVolunteerCounts.empty(),
-                isAdmin: true,
+                isAdmin: false,
                 applications: [],
               ),
             ),
-            maraudeOperationRepositoryProvider.overrideWithValue(repository),
             maraudeOperationBundleProvider(
               'maraude-1',
             ).overrideWith((ref) async => _bundle),
@@ -249,27 +189,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.enterText(
-        find.byKey(const ValueKey('returned-allocation-1')),
-        '13',
-      );
-      await tester.enterText(
-        find.byKey(const ValueKey('returned-allocation-2')),
-        '2',
-      );
-      final finish = find.text('Terminer la distribution');
-      await tester.ensureVisible(finish);
-      await tester.pumpAndSettle();
-      await tester.tap(finish);
-      await tester.pumpAndSettle();
-
-      expect(repository.lastReturnedBoxes, {
-        'allocation-1': 13,
-        'allocation-2': 2,
-      });
+      expect(find.text('35 plats récoltés à distribuer'), findsOneWidget);
+      expect(find.text('Boîtes remises au stock'), findsNothing);
     });
 
-    testWidgets('on ne peut pas remettre plus de boîtes que celles emportées', (
+    testWidgets('la distribution enregistre le nombre de bénéficiaires', (
       tester,
     ) async {
       final repository = _FakeOperationRepository();
@@ -305,21 +229,17 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.enterText(
-        find.byKey(const ValueKey('returned-allocation-2')),
-        '13',
-      );
+      final beneficiaries = find.widgetWithText(TextField, 'Bénéficiaires');
+      await tester.ensureVisible(beneficiaries);
+      await tester.enterText(beneficiaries, '23');
       final finish = find.text('Terminer la distribution');
       await tester.ensureVisible(finish);
       await tester.pumpAndSettle();
       await tester.tap(finish);
       await tester.pumpAndSettle();
 
-      expect(repository.lastReturnedBoxes, isNull);
-      expect(
-        find.textContaining('ne peuvent pas dépasser les 12 emportées'),
-        findsOneWidget,
-      );
+      expect(repository.lastBeneficiaries, 23);
+      expect(repository.stepValidationCount, 1);
     });
 
     testWidgets('le retour matériel se valide d’un seul OUI', (tester) async {
@@ -568,7 +488,17 @@ final _bundle = MaraudeOperationBundle(
     ),
   ],
   equipment: const [],
-  collections: const [],
+  collections: [
+    MaraudeCollection(
+      id: 'collection-1',
+      concertId: 'maraude-1',
+      category: CollectionCategory.preparedMeals,
+      quantity: 35,
+      unit: CollectionUnit.box,
+      createdAt: DateTime(2026, 8, 25),
+      updatedAt: DateTime(2026, 8, 25),
+    ),
+  ],
   history: const [],
   encounterCount: 2,
 );
@@ -666,14 +596,13 @@ class _FakeOperationRepository extends MaraudeOperationRepository {
       );
 
   int preparationValidationCount = 0;
-  Map<String, int>? lastReturnedBoxes;
+  int? lastBeneficiaries;
   int equipmentReturnCount = 0;
   int stepValidationCount = 0;
 
   @override
   Future<void> validatePreparation({
     required String concertId,
-    required Map<String, double> consumableQuantities,
     required Map<String, int> equipmentQuantities,
   }) async {
     preparationValidationCount++;
@@ -682,11 +611,10 @@ class _FakeOperationRepository extends MaraudeOperationRepository {
   @override
   Future<MaraudeDistribution> saveDistribution({
     required String concertId,
-    required Map<String, int> returnedBoxesByAllocation,
     required int beneficiaries,
     String? comment,
   }) async {
-    lastReturnedBoxes = returnedBoxesByAllocation;
+    lastBeneficiaries = beneficiaries;
     return MaraudeDistribution(
       id: 'distribution-1',
       concertId: concertId,

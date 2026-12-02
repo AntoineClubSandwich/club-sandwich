@@ -3,19 +3,21 @@ import 'package:club_sandwich/features/consumables/data/consumable_providers.dar
 import 'package:club_sandwich/features/consumables/domain/consumable.dart';
 import 'package:club_sandwich/features/equipment/data/equipment_providers.dart';
 import 'package:club_sandwich/features/equipment/domain/equipment_asset.dart';
+import 'package:club_sandwich/features/consumables/presentation/consumables_screen.dart';
+import 'package:club_sandwich/features/stock/presentation/box_stock_panel.dart';
 import 'package:club_sandwich/features/stock/presentation/stock_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  testWidgets('sépare consommables et parc matériel sur la page Stock', (
+  testWidgets('sépare boîtes et parc matériel sur la page Stock', (
     tester,
   ) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          consumablesProvider.overrideWith((ref) async => const []),
+          boxStockProvider.overrideWith((ref) async => 120),
           equipmentAssetsProvider.overrideWith((ref) async => const []),
         ],
         child: MaterialApp(theme: DsTheme.light, home: const StockScreen()),
@@ -24,13 +26,15 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Stock'), findsOneWidget);
-    expect(find.text('Aucun consommable'), findsOneWidget);
+    expect(find.text('Commander des boîtes'), findsOneWidget);
+    expect(find.textContaining('Stock bas'), findsOneWidget);
+    expect(find.text('120 boîtes en stock'), findsOneWidget);
     expect(find.text('Aucun matériel'), findsNothing);
 
     await tester.tap(find.text('Parc matériel'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Aucun consommable'), findsNothing);
+    expect(find.text('120 boîtes en stock'), findsNothing);
     expect(find.text('Aucun matériel'), findsOneWidget);
   });
 
@@ -38,7 +42,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          consumablesProvider.overrideWith((ref) async => const []),
+          boxStockProvider.overrideWith((ref) async => 120),
           equipmentAssetsProvider.overrideWith((ref) async => const []),
         ],
         child: MaterialApp(
@@ -50,7 +54,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Aucun matériel'), findsOneWidget);
-    expect(find.text('Aucun consommable'), findsNothing);
+    expect(find.text('120 boîtes en stock'), findsNothing);
   });
 
   testWidgets('reste utilisable à 320 px dans les deux sections', (
@@ -66,7 +70,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          consumablesProvider.overrideWith((ref) async => const []),
+          boxStockProvider.overrideWith((ref) async => 120),
           equipmentAssetsProvider.overrideWith((ref) async => const []),
         ],
         child: MaterialApp(theme: DsTheme.light, home: const StockScreen()),
@@ -74,7 +78,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Aucun consommable'), findsOneWidget);
+    expect(find.text('120 boîtes en stock'), findsOneWidget);
     await tester.tap(find.text('Parc matériel'));
     await tester.pumpAndSettle();
     expect(find.text('Aucun matériel'), findsOneWidget);
@@ -95,7 +99,10 @@ void main() {
             ],
           ),
         ],
-        child: MaterialApp(theme: DsTheme.light, home: const StockScreen()),
+        child: MaterialApp(
+          theme: DsTheme.light,
+          home: const ConsumablesScreen(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -135,7 +142,10 @@ void main() {
           equipmentAssetsProvider.overrideWith((ref) async => const []),
           equipmentLocationsProvider.overrideWith((ref) async => const []),
         ],
-        child: MaterialApp(theme: DsTheme.light, home: const StockScreen()),
+        child: MaterialApp(
+          theme: DsTheme.light,
+          home: const ConsumablesScreen(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
