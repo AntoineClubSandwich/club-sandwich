@@ -103,20 +103,25 @@ class _BoxStockPanelState extends ConsumerState<BoxStockPanel> {
   }
 
   Future<void> _order() async {
-    final subject = Uri.encodeComponent('Club Sandwich – Commande de boîtes');
-    final body = Uri.encodeComponent(
-      'Bonjour,\r\n\r\n'
-      'Nous souhaitons commander [quantité] boîtes pour l’association Club Sandwich. '
-      'Pouvez-vous nous confirmer le tarif et le délai de livraison ?\r\n\r\n'
-      'Merci,\r\nAntoine\r\nClub Sandwich',
-    );
-    final mail = Uri.parse(
-      'mailto:contact@comptoir-du-consommable.com?subject=$subject&body=$body',
-    );
+    final composeUrl = Uri.https('outlook.office.com', '/mail/deeplink/compose', {
+      'to': 'contact@comptoir-du-consommable.com',
+      'subject': 'Club Sandwich – Commande de boîtes',
+      'body':
+          'Bonjour,\r\n\r\n'
+          'Nous souhaitons commander [quantité] boîtes pour l’association Club Sandwich. '
+          'Pouvez-vous nous confirmer le tarif et le délai de livraison ?\r\n\r\n'
+          'Merci,\r\nAntoine\r\nClub Sandwich',
+    });
     try {
-      if (await launchUrl(mail)) return;
+      if (await launchUrl(
+        composeUrl,
+        mode: LaunchMode.externalApplication,
+        webOnlyWindowName: '_blank',
+      )) {
+        return;
+      }
     } catch (_) {
-      // The device may not have a handler for mail links.
+      // The browser may block opening a new tab.
     }
     if (mounted) {
       _showMessage(
