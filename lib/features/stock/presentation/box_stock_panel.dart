@@ -102,16 +102,86 @@ class _BoxStockPanelState extends ConsumerState<BoxStockPanel> {
     }
   }
 
-  Future<void> _order() async {
-    final composeUrl = Uri.https('outlook.office.com', '/mail/deeplink/compose', {
+  static const _boxesPerCarton = 300;
+  static const _boxReference =
+      'Saladier carton kraft rond 750 mL | Carton de 300 unités';
+
+  void _showOrderDialog() {
+    final formKey = GlobalKey<FormState>();
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Commander des boîtes'),
+        content: Form(
+          key: formKey,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(_boxReference),
+              const SizedBox(height: DsSpacing.md),
+              TextFormField(
+                initialValue: '${_boxesPerCarton * 3}',
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Nombre de boîtes',
+                ),
+                validator: (value) {
+                  final count = int.tryParse(value?.trim() ?? '');
+                  return count == null || count <= 0
+                      ? 'Saisissez un nombre entier positif.'
+                      : null;
+                },
+                onSaved: (value) {
+                  final quantity = int.parse(value!.trim());
+                  Navigator.pop(context);
+                  _order(quantity);
+                },
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Annuler'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState!.validate()) {
+                formKey.currentState!.save();
+              }
+            },
+            child: const Text('Ouvrir dans Outlook'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _order(int quantity) async {
+    final reference = quantity % _boxesPerCarton == 0
+        ? '$_boxReference × ${quantity ~/ _boxesPerCarton}'
+        : _boxReference;
+    final fields = {
       'to': 'contact@comptoir-du-consommable.com',
       'subject': 'Club Sandwich – Commande de boîtes',
       'body':
           'Bonjour,\r\n\r\n'
-          'Nous souhaitons commander [quantité] boîtes pour l’association Club Sandwich. '
+          'Nous souhaitons commander $quantity boîtes pour l’association Club Sandwich.\r\n'
+          'Référence : $reference\r\n\r\n'
           'Pouvez-vous nous confirmer le tarif et le délai de livraison ?\r\n\r\n'
           'Merci,\r\nAntoine\r\nClub Sandwich',
-    });
+    };
+    // Outlook decodes percent escapes but leaves form-encoded '+' as text.
+    final query = fields.entries
+        .map((field) => '${field.key}=${Uri.encodeComponent(field.value)}')
+        .join('&');
+    final composeUrl = Uri.https(
+      'outlook.office.com',
+      '/mail/deeplink/compose',
+    ).replace(query: query);
     try {
       if (await launchUrl(
         composeUrl,
@@ -177,7 +247,7 @@ class _BoxStockPanelState extends ConsumerState<BoxStockPanel> {
                     ),
                   ),
                   OutlinedButton.icon(
-                    onPressed: _order,
+                    onPressed: _showOrderDialog,
                     icon: const Icon(Icons.mail_outline),
                     label: const Text('Commander des boîtes'),
                   ),

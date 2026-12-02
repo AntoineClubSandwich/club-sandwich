@@ -38,6 +38,21 @@ void main() {
       expect(find.text('120 boîtes en stock'), findsOneWidget);
       expect(find.text('Aucun matériel'), findsNothing);
 
+      await tester.tap(find.text('Commander des boîtes'));
+      await tester.pumpAndSettle();
+      expect(find.text('900'), findsOneWidget);
+      expect(
+        find.textContaining('Saladier carton kraft rond 750 mL'),
+        findsOneWidget,
+      );
+      final order = find.widgetWithText(TextFormField, 'Nombre de boîtes');
+      await tester.enterText(order, '0');
+      await tester.tap(find.text('Ouvrir dans Outlook'));
+      await tester.pumpAndSettle();
+      expect(find.text('Saisissez un nombre entier positif.'), findsOneWidget);
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+
       await tester.tap(find.text('Autres consommables'));
       await tester.pumpAndSettle();
       expect(find.text('Sacs kraft'), findsOneWidget);
