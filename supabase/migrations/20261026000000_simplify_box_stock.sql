@@ -257,3 +257,5 @@ revoke all on function public.save_maraude_distribution_from_collection(uuid, in
 grant execute on function public.record_box_stock(integer, boolean, uuid) to authenticated;
 grant execute on function public.validate_maraude_equipment_preparation(uuid, jsonb) to authenticated;
 grant execute on function public.save_maraude_distribution_from_collection(uuid, integer, text) to authenticated;
+
+alter table private.box_stock_receipts enable row level security;
