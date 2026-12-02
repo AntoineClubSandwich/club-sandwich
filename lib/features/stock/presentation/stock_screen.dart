@@ -1,17 +1,15 @@
 import 'package:club_sandwich/design_system/tokens/ds_spacing.dart';
 import 'package:club_sandwich/design_system/tokens/ds_theme.dart';
 import 'package:club_sandwich/design_system/tokens/ds_typography.dart';
-import 'package:club_sandwich/features/stock/presentation/box_stock_panel.dart';
+import 'package:club_sandwich/features/consumables/presentation/consumables_screen.dart';
 import 'package:club_sandwich/features/equipment/presentation/equipment_screen.dart';
+import 'package:club_sandwich/features/stock/presentation/box_stock_panel.dart';
 import 'package:flutter/material.dart';
 
-enum StockSection { consumables, equipment }
+enum StockSection { boxes, consumables, equipment }
 
 class StockScreen extends StatefulWidget {
-  const StockScreen({
-    this.initialSection = StockSection.consumables,
-    super.key,
-  });
+  const StockScreen({this.initialSection = StockSection.boxes, super.key});
 
   final StockSection initialSection;
 
@@ -52,21 +50,20 @@ class _StockScreenState extends State<StockScreen> {
                 spacing: DsSpacing.lg,
                 runSpacing: DsSpacing.md,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Stock', style: DsTypography.h1),
-                      const Text(
-                        'Suivez les boîtes et le matériel des maraudes.',
-                      ),
-                    ],
-                  ),
+                  Text('Stock', style: DsTypography.h1),
                   SegmentedButton<StockSection>(
+                    direction: MediaQuery.sizeOf(context).width < 560
+                        ? Axis.vertical
+                        : Axis.horizontal,
                     segments: const [
                       ButtonSegment(
-                        value: StockSection.consumables,
+                        value: StockSection.boxes,
                         label: Text('Boîtes'),
                         icon: Icon(Icons.shopping_basket_outlined),
+                      ),
+                      ButtonSegment(
+                        value: StockSection.consumables,
+                        label: Text('Autres consommables'),
                       ),
                       ButtonSegment(
                         value: StockSection.equipment,
@@ -88,6 +85,7 @@ class _StockScreenState extends State<StockScreen> {
                 index: _section.index,
                 children: const [
                   BoxStockPanel(),
+                  ConsumablesScreen(embedded: true, excludeBoxes: true),
                   EquipmentScreen(embedded: true),
                 ],
               ),

@@ -195,10 +195,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: AppRoutes.stock,
             builder: (context, state) => StockScreen(
-              initialSection:
-                  state.uri.queryParameters['section'] == 'equipment'
-                  ? StockSection.equipment
-                  : StockSection.consumables,
+              initialSection: switch (state.uri.queryParameters['section']) {
+                'equipment' => StockSection.equipment,
+                'consumables' => StockSection.consumables,
+                _ => StockSection.boxes,
+              },
             ),
           ),
           GoRoute(

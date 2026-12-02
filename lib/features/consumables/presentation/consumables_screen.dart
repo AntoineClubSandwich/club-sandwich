@@ -16,9 +16,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class ConsumablesScreen extends ConsumerStatefulWidget {
-  const ConsumablesScreen({this.embedded = false, super.key});
+  const ConsumablesScreen({
+    this.embedded = false,
+    this.excludeBoxes = false,
+    super.key,
+  });
 
   final bool embedded;
+  final bool excludeBoxes;
 
   @override
   ConsumerState<ConsumablesScreen> createState() => _ConsumablesScreenState();
@@ -43,7 +48,10 @@ class _ConsumablesScreenState extends ConsumerState<ConsumablesScreen> {
       ),
       data: (items) {
         final normalized = _query.trim().toLowerCase();
-        final filtered = items
+        final visibleItems = widget.excludeBoxes
+            ? items.where((item) => item.unit != InventoryUnit.box)
+            : items;
+        final filtered = visibleItems
             .where((item) {
               if (_purchaseOnly && !item.shouldBuy) return false;
               return normalized.isEmpty ||
@@ -55,8 +63,11 @@ class _ConsumablesScreenState extends ConsumerState<ConsumablesScreen> {
           padding: const EdgeInsets.all(DsSpacing.xl),
           children: [
             _Header(
-              count: items.length,
-              purchaseCount: items.where((item) => item.shouldBuy).length,
+              title: widget.embedded ? null : 'Consommables',
+              count: visibleItems.length,
+              purchaseCount: visibleItems
+                  .where((item) => item.shouldBuy)
+                  .length,
               onCreate: () => _openEditor(),
             ),
             const SizedBox(height: DsSpacing.lg),
@@ -129,7 +140,8 @@ class _ConsumablesScreenState extends ConsumerState<ConsumablesScreen> {
   Future<void> _openEditor([Consumable? item]) async {
     final saved = await showDialog<bool>(
       context: context,
-      builder: (context) => _ConsumableEditor(item: item),
+      builder: (context) =>
+          _ConsumableEditor(item: item, excludeBoxes: widget.excludeBoxes),
     );
     if (saved == true) ref.invalidate(consumablesProvider);
   }
@@ -179,11 +191,13 @@ class _ConsumablesScreenState extends ConsumerState<ConsumablesScreen> {
 
 class _Header extends StatelessWidget {
   const _Header({
+    required this.title,
     required this.count,
     required this.purchaseCount,
     required this.onCreate,
   });
 
+  final String? title;
   final int count;
   final int purchaseCount;
   final VoidCallback onCreate;
@@ -198,7 +212,7 @@ class _Header extends StatelessWidget {
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Consommables', style: DsTypography.h1),
+          if (title != null) Text(title!, style: DsTypography.h1),
           Text(
             '$count référence${count > 1 ? 's' : ''} · $purchaseCount à acheter',
           ),
@@ -284,8 +298,9 @@ class _ConsumableCard extends StatelessWidget {
 }
 
 class _ConsumableEditor extends ConsumerStatefulWidget {
-  const _ConsumableEditor({this.item});
+  const _ConsumableEditor({this.item, required this.excludeBoxes});
   final Consumable? item;
+  final bool excludeBoxes;
 
   @override
   ConsumerState<_ConsumableEditor> createState() => _ConsumableEditorState();
@@ -393,7 +408,8 @@ class _ConsumableEditorState extends ConsumerState<_ConsumableEditor> {
                   decoration: const InputDecoration(labelText: 'Unité'),
                   items: [
                     for (final unit in InventoryUnit.values)
-                      DropdownMenuItem(value: unit, child: Text(unit.label)),
+                      if (!widget.excludeBoxes || unit != InventoryUnit.box)
+                        DropdownMenuItem(value: unit, child: Text(unit.label)),
                   ],
                   onChanged: (value) => setState(() => _unit = value ?? _unit),
                 ),
