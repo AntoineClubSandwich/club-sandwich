@@ -1,36 +1,15 @@
 import 'package:club_sandwich/features/concerts/domain/concert.dart';
 import 'package:club_sandwich/features/volunteers/domain/concert_volunteer_application.dart';
 
-enum VolunteerReminderReason {
-  noReply('Pas encore de réponse à la maraude'),
-  pendingConfirmation('Place à confirmer');
-
-  const VolunteerReminderReason(this.label);
-  final String label;
-}
-
-VolunteerReminderReason? volunteerReminderReason(
+bool volunteerHasNotResponded(
   Concert concert,
   ConcertVolunteerSectionData section,
   String userId,
-) {
-  if (!section.isAdmin ||
-      section.unavailableVolunteers.any((entry) => entry.userId == userId)) {
-    return null;
-  }
-
-  final application = section.applications
-      .where((entry) => entry.userId == userId)
-      .firstOrNull;
-  if (application == null && concert.maraudeStatus == MaraudeStatus.open) {
-    return VolunteerReminderReason.noReply;
-  }
-  if (application?.status == ConcertVolunteerStatus.selected &&
-      application?.confirmationStatus == VolunteerConfirmationStatus.pending) {
-    return VolunteerReminderReason.pendingConfirmation;
-  }
-  return null;
-}
+) =>
+    section.isAdmin &&
+    concert.maraudeStatus == MaraudeStatus.open &&
+    !section.unavailableVolunteers.any((entry) => entry.userId == userId) &&
+    !section.applications.any((entry) => entry.userId == userId);
 
 Uri? volunteerWhatsAppLink(String? phone, String message) {
   if (phone == null) return null;

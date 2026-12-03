@@ -30,17 +30,11 @@ void main() {
     expect(volunteerWhatsAppLink('06 12 34 poste 2', message), isNull);
   });
 
-  test('distingue réponse absente et sélection à confirmer', () {
+  test('ne retient que les bénévoles sans réponse', () {
     final (concert, section) = _fixture();
-    expect(
-      volunteerReminderReason(concert, section, 'lea'),
-      VolunteerReminderReason.noReply,
-    );
-    expect(
-      volunteerReminderReason(concert, section, 'camille'),
-      VolunteerReminderReason.pendingConfirmation,
-    );
-    expect(volunteerReminderReason(concert, section, 'alex'), isNull);
+    expect(volunteerHasNotResponded(concert, section, 'lea'), isTrue);
+    expect(volunteerHasNotResponded(concert, section, 'camille'), isFalse);
+    expect(volunteerHasNotResponded(concert, section, 'alex'), isFalse);
   });
 
   testWidgets('filtre plusieurs maraudes et copie une relance groupée', (
@@ -50,6 +44,10 @@ void main() {
     final (second, secondSection) = _fixture(
       id: 'concert-2',
       artist: 'Deuxième concert',
+    );
+    final (third, thirdSection) = _fixture(
+      id: 'concert-3',
+      artist: 'Concert déjà répondu',
       selectedIds: ['camille', 'lea'],
     );
     String? clipboard;
@@ -86,13 +84,18 @@ void main() {
               _volunteer('alex', 'Alex'),
             ],
           ),
-          concertsProvider.overrideWith((ref) async => [concert, second]),
+          concertsProvider.overrideWith(
+            (ref) async => [concert, second, third],
+          ),
           concertVolunteerSectionProvider(
             concert.id,
           ).overrideWith((ref) async => section),
           concertVolunteerSectionProvider(
             second.id,
           ).overrideWith((ref) async => secondSection),
+          concertVolunteerSectionProvider(
+            third.id,
+          ).overrideWith((ref) async => thirdSection),
           volunteerReminderPhoneProvider(
             'lea',
           ).overrideWith((ref) async => null),
@@ -105,12 +108,22 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('concert-id')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('concert-2')));
-    await tester.pumpAndSettle();
     expect(find.text('Léa Test'), findsOneWidget);
     expect(find.text('Camille Test'), findsNothing);
     expect(find.text('Alex Test'), findsNothing);
     await tester.tap(find.text('Relancer'));
+    await tester.pumpAndSettle();
+    final dialog = find.byType(AlertDialog);
+    expect(
+      find.descendant(
+        of: dialog,
+        matching: find.byKey(const ValueKey('concert-3')),
+      ),
+      findsNothing,
+    );
+    await tester.tap(
+      find.descendant(of: dialog, matching: find.text('Tout sélectionner')),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Aucun numéro utilisable pour WhatsApp.'), findsOneWidget);
     final whatsApp = tester.widget<FilledButton>(
@@ -122,7 +135,7 @@ void main() {
     expect(clipboard, contains('Salut Léa !'));
     expect(clipboard, contains('#/maraudes/concert-id'));
     expect(clipboard, contains('#/maraudes/concert-2'));
-    expect(clipboard, contains('confirmer ta place'));
+    expect(clipboard, isNot(contains('#/maraudes/concert-3')));
     expect(find.text('Message copié.'), findsOneWidget);
   });
 }

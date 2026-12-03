@@ -32,6 +32,7 @@ import 'package:club_sandwich/features/volunteers/domain/concert_volunteer_appli
 import 'package:club_sandwich/features/volunteers/domain/volunteer_document.dart';
 import 'package:club_sandwich/features/invitations/data/invitation_providers.dart';
 import 'package:club_sandwich/features/invitations/domain/invitation_campaign.dart';
+import 'package:club_sandwich/features/volunteers/presentation/volunteer_availability_banner.dart';
 import 'package:club_sandwich/shared/utils/error_messages.dart';
 import 'package:club_sandwich/shared/widgets/app_state_panel.dart';
 import 'package:club_sandwich/shared/widgets/inline_document_preview.dart';
@@ -122,6 +123,8 @@ class _DashboardContent extends StatelessWidget {
               items: items,
             ),
           ),
+          if (role == AppUserRole.volunteer)
+            VolunteerAvailabilityBanner(items: items),
           const SizedBox(height: DsSpacing.xxl),
           _FadeIn(
             child: _AchievementSummary(

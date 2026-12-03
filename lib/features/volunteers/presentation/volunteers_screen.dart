@@ -16,6 +16,7 @@ import 'package:club_sandwich/features/concerts/presentation/maraude_calendar.da
 import 'package:club_sandwich/features/concerts/presentation/maraude_list_section.dart';
 import 'package:club_sandwich/features/volunteers/data/concert_volunteer_providers.dart';
 import 'package:club_sandwich/features/volunteers/domain/concert_volunteer_application.dart';
+import 'package:club_sandwich/features/volunteers/presentation/volunteer_availability_banner.dart';
 import 'package:club_sandwich/features/volunteers/presentation/volunteer_documents_panel.dart';
 import 'package:club_sandwich/features/volunteers/domain/volunteer_reminder.dart';
 import 'package:club_sandwich/features/volunteers/presentation/volunteer_reminder_dialog.dart';
@@ -65,6 +66,13 @@ class _VolunteersScreenState extends ConsumerState<VolunteersScreen> {
                   ref.read(concertViewModeProvider.notifier).select(mode),
               selectorKey: const ValueKey('volunteer-view-selector'),
             ),
+            if (role == AppUserRole.volunteer && overview.asData != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: VolunteerAvailabilityBanner(
+                  items: overview.asData!.value,
+                ),
+              ),
             Expanded(
               child: overview.when(
                 loading: () =>
@@ -159,12 +167,11 @@ class _VolunteerDirectoryState extends ConsumerState<_VolunteerDirectory> {
                         replies.entries.any((entry) {
                           final response = entry.value.asData?.value;
                           return response != null &&
-                              volunteerReminderReason(
-                                    entry.key,
-                                    response,
-                                    item.profileId,
-                                  ) ==
-                                  VolunteerReminderReason.noReply;
+                              volunteerHasNotResponded(
+                                entry.key,
+                                response,
+                                item.profileId,
+                              );
                         });
                   })
                   .toList(growable: false);
@@ -318,7 +325,9 @@ class _VolunteerDirectoryState extends ConsumerState<_VolunteerDirectory> {
     ManagedUser volunteer,
     List<Concert> maraudes,
   ) {
-    for (final maraude in maraudes) {
+    final upcoming =
+        ref.read(upcomingReminderMaraudesProvider).value ?? maraudes;
+    for (final maraude in upcoming) {
       ref.invalidate(concertVolunteerSectionProvider(maraude.id));
     }
     showDialog<void>(
