@@ -71,6 +71,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           state.matchedLocation == AppRoutes.resetPassword;
       final isOnEnterCode = state.matchedLocation == AppRoutes.enterCode;
       final isOnActivation = state.matchedLocation == AppRoutes.activate;
+      final maraudeId = state.pathParameters['concertId'];
+      final maraudeLogin =
+          maraudeId != null &&
+              state.matchedLocation == '${AppRoutes.maraudes}/$maraudeId'
+          ? Uri(
+              path: AppRoutes.login,
+              queryParameters: {'maraude': maraudeId},
+            ).toString()
+          : null;
+      final requestedMaraude = state.uri.queryParameters['maraude'];
+      final reminderDestination =
+          requestedMaraude != null &&
+              RegExp(r'^[a-zA-Z0-9-]{1,64}$').hasMatch(requestedMaraude)
+          ? '${AppRoutes.maraudes}/$requestedMaraude'
+          : null;
 
       // Supabase opens a real authenticated session as soon as the
       // password-recovery link is opened, so this must be checked before
@@ -84,14 +99,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           !isOnLogin &&
           !isOnForgotPassword &&
           !isOnEnterCode) {
-        return AppRoutes.login;
+        return maraudeLogin ?? AppRoutes.login;
       }
       if (!isAuthenticated) return null;
       if (isOnResetPassword) return AppRoutes.dashboard;
 
       final accountContext = ref.read(currentUserContextProvider).value;
       if (accountContext == null) {
-        return isOnActivation ? null : AppRoutes.dashboard;
+        if (isOnActivation || (isOnLogin && reminderDestination != null)) {
+          return null;
+        }
+        return maraudeLogin ?? AppRoutes.dashboard;
       }
       if (accountContext.status == UserAccountStatus.disabled) {
         return isOnLogin ? null : AppRoutes.login;
@@ -99,6 +117,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       if (accountContext.status == UserAccountStatus.invited) {
         return isOnActivation ? null : AppRoutes.activate;
       }
+      if (isOnLogin && reminderDestination != null) return reminderDestination;
       if (isOnLogin || isOnActivation || isOnEnterCode) {
         return AppRoutes.dashboard;
       }

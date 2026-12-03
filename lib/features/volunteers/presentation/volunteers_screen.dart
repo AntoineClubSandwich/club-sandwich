@@ -14,8 +14,11 @@ import 'package:club_sandwich/features/concerts/domain/concert.dart';
 import 'package:club_sandwich/features/concerts/domain/maraude_operation.dart';
 import 'package:club_sandwich/features/concerts/presentation/maraude_calendar.dart';
 import 'package:club_sandwich/features/concerts/presentation/maraude_list_section.dart';
+import 'package:club_sandwich/features/volunteers/data/concert_volunteer_providers.dart';
 import 'package:club_sandwich/features/volunteers/domain/concert_volunteer_application.dart';
 import 'package:club_sandwich/features/volunteers/presentation/volunteer_documents_panel.dart';
+import 'package:club_sandwich/features/volunteers/domain/volunteer_reminder.dart';
+import 'package:club_sandwich/features/volunteers/presentation/volunteer_reminder_dialog.dart';
 import 'package:club_sandwich/shared/widgets/app_state_panel.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -108,11 +111,20 @@ class _VolunteersScreenState extends ConsumerState<VolunteersScreen> {
   }
 }
 
-class _VolunteerDirectory extends StatelessWidget {
+class _VolunteerDirectory extends ConsumerStatefulWidget {
   const _VolunteerDirectory({required this.users, required this.onRetry});
 
   final AsyncValue<List<ManagedUser>> users;
   final VoidCallback onRetry;
+
+  @override
+  ConsumerState<_VolunteerDirectory> createState() =>
+      _VolunteerDirectoryState();
+}
+
+class _VolunteerDirectoryState extends ConsumerState<_VolunteerDirectory> {
+  bool _showFilter = false;
+  Concert? _maraude;
 
   @override
   Widget build(BuildContext context) => Theme(
@@ -122,16 +134,32 @@ class _VolunteerDirectory extends StatelessWidget {
         final colors = Theme.of(context).extension<DsTokens>()!.colors;
         return Scaffold(
           backgroundColor: Colors.transparent,
-          body: users.when(
+          body: widget.users.when(
             loading: () =>
                 const AppLoadingState(label: 'Chargement des bénévoles'),
             error: (_, _) => AppErrorState(
               message: 'Impossible de charger les bénévoles.',
-              onRetry: onRetry,
+              onRetry: widget.onRetry,
             ),
             data: (items) {
+              final maraude = _maraude;
+              final replies = maraude == null
+                  ? null
+                  : ref.watch(concertVolunteerSectionProvider(maraude.id));
+              final responseData = replies?.asData?.value;
               final volunteers = items
-                  .where((item) => item.role == AppUserRole.volunteer)
+                  .where((item) {
+                    if (item.role != AppUserRole.volunteer) return false;
+                    if (maraude == null) return true;
+                    return responseData != null &&
+                        item.status == UserAccountStatus.active &&
+                        volunteerReminderReason(
+                              maraude,
+                              responseData,
+                              item.profileId,
+                            ) ==
+                            VolunteerReminderReason.noReply;
+                  })
                   .toList(growable: false);
               return ListView(
                 padding: const EdgeInsets.fromLTRB(16, 20, 16, 48),
@@ -147,50 +175,115 @@ class _VolunteerDirectory extends StatelessWidget {
                       color: colors.textSecondary,
                     ),
                   ),
+                  const SizedBox(height: DsSpacing.md),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilterChip(
+                      label: const Text('Sans réponse'),
+                      selected: _showFilter,
+                      onSelected: (enabled) => setState(() {
+                        _showFilter = enabled;
+                        if (!enabled) _maraude = null;
+                      }),
+                    ),
+                  ),
+                  if (_showFilter)
+                    VolunteerReminderMaraudePicker(
+                      selected: maraude,
+                      onSelected: (value) {
+                        if (value != null) {
+                          ref.invalidate(
+                            concertVolunteerSectionProvider(value.id),
+                          );
+                        }
+                        setState(() => _maraude = value);
+                      },
+                    ),
                   const SizedBox(height: DsSpacing.lg),
-                  if (volunteers.isEmpty)
-                    const _EmptyVolunteers()
+                  if (replies?.isLoading == true)
+                    const AppLoadingState(label: 'Vérification des réponses')
+                  else if (replies?.hasError == true)
+                    AppErrorState(
+                      message: 'Impossible de charger les réponses.',
+                      onRetry: () => ref.invalidate(
+                        concertVolunteerSectionProvider(maraude!.id),
+                      ),
+                    )
+                  else if (volunteers.isEmpty)
+                    if (maraude == null)
+                      const _EmptyVolunteers()
+                    else
+                      const Text(
+                        'Aucun bénévole à relancer pour cette maraude.',
+                      )
                   else
                     for (final volunteer in volunteers)
                       Padding(
                         padding: const EdgeInsets.only(bottom: DsSpacing.md),
                         child: DsCard(
-                          child: Row(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              DsAvatar(
-                                initials: volunteer.displayName.characters.first
-                                    .toUpperCase(),
-                                imageUrl: volunteer.avatarUrl,
+                              Row(
+                                children: [
+                                  DsAvatar(
+                                    initials: volunteer
+                                        .displayName
+                                        .characters
+                                        .first
+                                        .toUpperCase(),
+                                    imageUrl: volunteer.avatarUrl,
+                                  ),
+                                  const SizedBox(width: DsSpacing.md),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          volunteer.displayName,
+                                          style: DsTypography.body.copyWith(
+                                            color: colors.textPrimary,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${volunteer.email}\n'
+                                          '${volunteer.status.label}',
+                                          style: DsTypography.caption.copyWith(
+                                            color: colors.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: DsSpacing.md),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      volunteer.displayName,
-                                      style: DsTypography.body.copyWith(
-                                        color: colors.textPrimary,
-                                        fontWeight: FontWeight.w800,
+                              const SizedBox(height: DsSpacing.sm),
+                              Wrap(
+                                alignment: WrapAlignment.end,
+                                spacing: DsSpacing.sm,
+                                runSpacing: DsSpacing.sm,
+                                children: [
+                                  if (volunteer.status ==
+                                      UserAccountStatus.active)
+                                    DsSecondaryButton(
+                                      icon: Icons.chat_bubble_outline,
+                                      label: 'Relancer',
+                                      onPressed: () => _showReminder(
+                                        context,
+                                        volunteer,
+                                        maraude,
                                       ),
                                     ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      '${volunteer.email}\n'
-                                      '${volunteer.status.label}',
-                                      style: DsTypography.caption.copyWith(
-                                        color: colors.textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: DsSpacing.md),
-                              DsSecondaryButton(
-                                icon: DsIcons.fileDown,
-                                label: 'Documents',
-                                onPressed: () =>
-                                    _showDocuments(context, volunteer),
+                                  DsSecondaryButton(
+                                    icon: DsIcons.fileDown,
+                                    label: 'Documents',
+                                    onPressed: () =>
+                                        _showDocuments(context, volunteer),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
@@ -204,6 +297,26 @@ class _VolunteerDirectory extends StatelessWidget {
       },
     ),
   );
+
+  void _showReminder(
+    BuildContext context,
+    ManagedUser volunteer,
+    Concert? maraude,
+  ) {
+    if (maraude != null) {
+      ref.invalidate(concertVolunteerSectionProvider(maraude.id));
+    }
+    showDialog<void>(
+      context: context,
+      builder: (_) => UncontrolledProviderScope(
+        container: ProviderScope.containerOf(context),
+        child: VolunteerReminderDialog(
+          volunteer: volunteer,
+          initialMaraude: maraude,
+        ),
+      ),
+    );
+  }
 
   void _showDocuments(BuildContext context, ManagedUser volunteer) {
     showDialog<void>(

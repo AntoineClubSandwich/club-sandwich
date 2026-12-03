@@ -1,0 +1,171 @@
+import 'package:club_sandwich/features/auth/application/auth_providers.dart';
+import 'package:club_sandwich/features/auth/domain/user_account.dart';
+import 'package:club_sandwich/features/concerts/data/concert_providers.dart';
+import 'package:club_sandwich/features/concerts/domain/concert.dart';
+import 'package:club_sandwich/features/volunteers/data/concert_volunteer_providers.dart';
+import 'package:club_sandwich/features/volunteers/domain/concert_volunteer_application.dart';
+import 'package:club_sandwich/features/volunteers/domain/volunteer_reminder.dart';
+import 'package:club_sandwich/features/volunteers/presentation/volunteer_reminder_dialog.dart';
+import 'package:club_sandwich/features/volunteers/presentation/volunteers_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('le lien WhatsApp conserve le texte et normalise le numéro', () {
+    const message =
+        'Salut Léa !\nVoici le lien : https://exemple.fr/#/maraudes/id';
+    for (final phone in [
+      '06 12 34 56 78',
+      '+33 (0)6 12 34 56 78',
+      '0033612345678',
+    ]) {
+      final link = volunteerWhatsAppLink(phone, message)!;
+      expect(link.host, 'wa.me');
+      expect(link.path, '/33612345678');
+      expect(link.queryParameters['text'], message);
+    }
+    expect(volunteerWhatsAppLink(null, message), isNull);
+    expect(volunteerWhatsAppLink('06 12 34 poste 2', message), isNull);
+  });
+
+  test('distingue réponse absente et sélection à confirmer', () {
+    final (concert, section) = _fixture();
+    expect(
+      volunteerReminderReason(concert, section, 'lea'),
+      VolunteerReminderReason.noReply,
+    );
+    expect(
+      volunteerReminderReason(concert, section, 'camille'),
+      VolunteerReminderReason.pendingConfirmation,
+    );
+    expect(volunteerReminderReason(concert, section, 'alex'), isNull);
+  });
+
+  testWidgets(
+    'filtre les réponses et copie un message en l’absence de numéro',
+    (tester) async {
+      final (concert, section) = _fixture();
+      String? clipboard;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            clipboard = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            currentUserContextProvider.overrideWith(
+              (ref) async => const CurrentUserContext(
+                profileId: 'admin',
+                role: AppUserRole.admin,
+                status: UserAccountStatus.active,
+              ),
+            ),
+            managedUsersProvider.overrideWith(
+              (ref) async => [
+                _volunteer('lea', 'Léa'),
+                _volunteer('camille', 'Camille'),
+                _volunteer('alex', 'Alex'),
+              ],
+            ),
+            concertsProvider.overrideWith((ref) async => [concert]),
+            concertVolunteerSectionProvider(
+              concert.id,
+            ).overrideWith((ref) async => section),
+            volunteerReminderPhoneProvider(
+              'lea',
+            ).overrideWith((ref) async => null),
+          ],
+          child: const MaterialApp(home: VolunteersScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sans réponse'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButton<Concert>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Concert solidaire').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Léa Test'), findsOneWidget);
+      expect(find.text('Camille Test'), findsNothing);
+      expect(find.text('Alex Test'), findsNothing);
+      await tester.tap(find.text('Relancer'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Aucun numéro utilisable pour WhatsApp.'),
+        findsOneWidget,
+      );
+      final whatsApp = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Ouvrir WhatsApp'),
+      );
+      expect(whatsApp.onPressed, isNull);
+      await tester.tap(find.text('Copier le message'));
+      await tester.pumpAndSettle();
+      expect(clipboard, contains('Salut Léa !'));
+      expect(clipboard, contains('#/maraudes/concert-id'));
+      expect(find.text('Message copié.'), findsOneWidget);
+    },
+  );
+}
+
+ManagedUser _volunteer(String id, String firstName) => ManagedUser(
+  profileId: id,
+  firstName: firstName,
+  lastName: 'Test',
+  email: '$id@example.test',
+  role: AppUserRole.volunteer,
+  status: UserAccountStatus.active,
+  invitedAt: DateTime(2026),
+);
+
+(Concert, ConcertVolunteerSectionData) _fixture() {
+  final today = DateTime.now();
+  return (
+    Concert(
+      id: 'concert-id',
+      organizationId: 'org',
+      artist: 'Concert solidaire',
+      date: DateTime(today.year, today.month, today.day + 7),
+      status: ConcertStatus.planned,
+      createdBy: 'admin',
+      createdAt: today,
+      updatedAt: today,
+    ),
+    ConcertVolunteerSectionData(
+      counts: const ConcertVolunteerCounts.empty(),
+      isAdmin: true,
+      applications: [
+        ConcertVolunteerApplication(
+          id: 'application',
+          concertId: 'concert-id',
+          userId: 'camille',
+          status: ConcertVolunteerStatus.selected,
+          confirmationStatus: VolunteerConfirmationStatus.pending,
+          createdAt: today,
+          updatedAt: today,
+        ),
+      ],
+      unavailableVolunteers: [
+        ConcertVolunteerUnavailability(
+          userId: 'alex',
+          firstName: 'Alex',
+          lastName: 'Test',
+          createdAt: today,
+        ),
+      ],
+    ),
+  );
+}

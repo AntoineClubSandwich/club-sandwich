@@ -28,6 +28,15 @@ class ProfileRepository {
     return Profile.fromJson(json);
   }
 
+  Future<String?> fetchProfilePhone(String profileId) async {
+    final row = await _client
+        .from('profiles')
+        .select('phone')
+        .eq('id', profileId)
+        .maybeSingle();
+    return row?['phone'] as String?;
+  }
+
   Future<void> updateCurrentProfile({
     required String firstName,
     required String lastName,

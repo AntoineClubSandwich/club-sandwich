@@ -132,6 +132,66 @@ void main() {
     },
   );
 
+  testWidgets('un lien de relance ouvre la maraude après connexion', (
+    tester,
+  ) async {
+    final authRepository = _AuthenticatedAuthRepository();
+    await authRepository.signOut();
+    addTearDown(authRepository.dispose);
+    final container = ProviderContainer(
+      overrides: [
+        authRepositoryProvider.overrideWithValue(authRepository),
+        concertsProvider.overrideWith((ref) async => const []),
+        concertDetailsProvider.overrideWith((ref, concertId) async => null),
+        currentProfileProvider.overrideWith((ref) async => null),
+        currentUserContextProvider.overrideWith((ref) async {
+          final session = ref.watch(authStateProvider).value?.session;
+          if (session == null) return null;
+          return const CurrentUserContext(
+            profileId: 'profile-id',
+            role: AppUserRole.volunteer,
+            status: UserAccountStatus.active,
+          );
+        }),
+      ],
+    );
+    final router = container.read(appRouterProvider);
+    addTearDown(() {
+      router.dispose();
+      container.dispose();
+    });
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const _RouterTestApp(),
+      ),
+    );
+    router.go('/maraudes/concert-id');
+    await tester.pumpAndSettle();
+    expect(
+      router.routeInformationProvider.value.uri.toString(),
+      '/login?maraude=concert-id',
+    );
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Adresse e-mail'),
+      'test@example.test',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Mot de passe'),
+      'test-password',
+    );
+    await tester.tap(find.text('Se connecter'));
+    await tester.pumpAndSettle();
+    expect(authRepository.signInCount, 1);
+    expect(
+      router.routeInformationProvider.value.uri.path,
+      '/maraudes/concert-id',
+    );
+    expect(find.byType(ConcertDetailScreen), findsOneWidget);
+  });
+
   testWidgets('les routes Concerts ouvrent les écrans attendus', (
     tester,
   ) async {
