@@ -59,12 +59,13 @@ class VolunteerReminderMaraudePicker extends ConsumerWidget {
         onRetry: () => ref.invalidate(concertsProvider),
       ),
       data: (maraudes) {
-        if (maraudes.isEmpty)
+        if (maraudes.isEmpty) {
           return Text(
             eligible == null
                 ? 'Aucune maraude à venir.'
                 : 'Aucune maraude sans réponse pour ce bénévole.',
           );
+        }
         final selectedIds = selected.map((concert) => concert.id).toSet();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -252,18 +253,22 @@ class _VolunteerReminderDialogState
   String _message(BuildContext context, List<Concert> reminders) {
     final firstName = widget.volunteer.firstName.trim();
     final greeting = firstName.isEmpty ? 'Salut !' : 'Salut $firstName !';
-    final requests = reminders
+    final question = reminders.length == 1
+        ? 'Est-ce que tu serais dispo pour cette maraude ?'
+        : 'Pour quelles maraudes serais-tu dispo parmi celles-ci ?';
+    final list = reminders
         .map((maraude) {
           final date = MaterialLocalizations.of(
             context,
           ).formatFullDate(maraude.date);
           final url =
               '${authRedirectUrl()}#/maraudes/${Uri.encodeComponent(maraude.id)}';
-          return 'Est-ce que tu serais dispo pour la maraude du $date (${maraude.artist}) ? '
-              'Tu peux nous indiquer ta réponse, même si tu n’es pas dispo.\n$url';
+          return '• $date – ${maraude.artist}\n$url';
         })
         .join('\n\n');
-    return '$greeting\n\n$requests\n\nMerci !\nL’équipe Club Sandwich';
+    return '$greeting\n\n$question\n\n$list\n\n'
+        'Tu peux indiquer ta réponse via chaque lien, même si tu n’es pas dispo.\n\n'
+        'Merci !\nL’équipe Club Sandwich';
   }
 
   Future<void> _copy(String message) async {

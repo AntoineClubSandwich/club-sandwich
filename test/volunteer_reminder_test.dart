@@ -137,6 +137,25 @@ void main() {
     expect(clipboard, contains('#/maraudes/concert-2'));
     expect(clipboard, isNot(contains('#/maraudes/concert-3')));
     expect(find.text('Message copié.'), findsOneWidget);
+    expect('• '.allMatches(clipboard!).length, 2);
+    expect('serais-tu dispo'.allMatches(clipboard!).length, 1);
+    expect('même si tu n’es pas dispo'.allMatches(clipboard!).length, 1);
+
+    final secondCheckbox = find.descendant(
+      of: dialog,
+      matching: find.byKey(const ValueKey('concert-2')),
+    );
+    await tester.ensureVisible(secondCheckbox);
+    await tester.tap(secondCheckbox);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Copier le message'));
+    await tester.pumpAndSettle();
+    expect(
+      clipboard,
+      contains('Est-ce que tu serais dispo pour cette maraude ?'),
+    );
+    expect(clipboard, contains('#/maraudes/concert-id'));
+    expect(clipboard, isNot(contains('#/maraudes/concert-2')));
   });
 }
 
