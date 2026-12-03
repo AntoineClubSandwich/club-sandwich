@@ -191,6 +191,12 @@ class MaraudeOverviewCard extends StatelessWidget {
                     if (showAnswerActions) ...[
                       const SizedBox(height: DsSpacing.sm),
                       MaraudeAnswerActions(maraude: maraude),
+                      if (canOpen)
+                        TextButton(
+                          onPressed: () =>
+                              context.go('/maraudes/${maraude.concertId}'),
+                          child: const Text('Consulter la maraude'),
+                        ),
                     ] else if (actionLabel != null) ...[
                       const SizedBox(height: DsSpacing.sm),
                       Text(

@@ -45,6 +45,7 @@ class _ConcertsScreenState extends ConsumerState<ConcertsScreen> {
   ConcertStatus? _concertStatusFilter;
   MaraudeStatus? _maraudeStatusFilter;
   bool? _cateringFilter;
+  bool _showArchives = false;
   late DateTime _displayedMonth;
 
   @override
@@ -95,12 +96,46 @@ class _ConcertsScreenState extends ConsumerState<ConcertsScreen> {
                   onRetry: () => ref.invalidate(concertsProvider),
                 ),
                 data: (items) {
-                  final filtered = _filterConcerts(items);
+                  final now = DateTime.now();
+                  final today = DateTime(now.year, now.month, now.day);
+                  final periodItems = items.where((concert) {
+                    final archived =
+                        concert.date.isBefore(today) ||
+                        concert.maraudeStatus == MaraudeStatus.completed ||
+                        concert.maraudeStatus == MaraudeStatus.cancelled;
+                    return archived == _showArchives;
+                  }).toList();
+                  final filtered = _filterConcerts(periodItems);
                   return RefreshIndicator(
                     onRefresh: () => ref.refresh(concertsProvider.future),
                     child: CustomScrollView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       slivers: [
+                        if (items.isNotEmpty)
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                            sliver: SliverToBoxAdapter(
+                              child: Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: SegmentedButton<bool>(
+                                  segments: const [
+                                    ButtonSegment(
+                                      value: false,
+                                      label: Text('À venir'),
+                                    ),
+                                    ButtonSegment(
+                                      value: true,
+                                      label: Text('Historique'),
+                                    ),
+                                  ],
+                                  selected: {_showArchives},
+                                  onSelectionChanged: (value) => setState(
+                                    () => _showArchives = value.single,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         SliverPadding(
                           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                           sliver: SliverToBoxAdapter(
@@ -134,14 +169,24 @@ class _ConcertsScreenState extends ConsumerState<ConcertsScreen> {
                               onCreate: () => _createConcert(context),
                             ),
                           )
-                        else if (filtered.isEmpty)
-                          const SliverFillRemaining(
+                        else if (viewMode == ConcertViewMode.list &&
+                            filtered.isEmpty)
+                          SliverFillRemaining(
                             hasScrollBody: false,
-                            child: _NoFilterResults(),
+                            child: _NoFilterResults(
+                              emptyPeriod: periodItems.isEmpty
+                                  ? (_showArchives
+                                        ? 'Aucune maraude archivée.'
+                                        : 'Aucune maraude à venir.')
+                                  : null,
+                            ),
                           )
                         else if (viewMode == ConcertViewMode.list)
                           _ConcertListSliver(
-                            concerts: _sortForDashboard(filtered),
+                            concerts: _sortForDashboard(
+                              filtered,
+                              newestFirst: _showArchives,
+                            ),
                             role: currentRole,
                           )
                         else
@@ -831,7 +876,9 @@ class _EmptyConcerts extends StatelessWidget {
 }
 
 class _NoFilterResults extends StatelessWidget {
-  const _NoFilterResults();
+  const _NoFilterResults({this.emptyPeriod});
+
+  final String? emptyPeriod;
 
   @override
   Widget build(BuildContext context) {
@@ -845,14 +892,15 @@ class _NoFilterResults extends StatelessWidget {
             Icon(DsIcons.search, size: 48, color: colors.textSecondary),
             const SizedBox(height: DsSpacing.lg),
             Text(
-              'Aucun résultat',
+              emptyPeriod ?? 'Aucun résultat',
               style: DsTypography.h3.copyWith(color: colors.textPrimary),
             ),
             const SizedBox(height: DsSpacing.sm),
-            Text(
-              'Modifiez ou effacez les filtres.',
-              style: DsTypography.body.copyWith(color: colors.textSecondary),
-            ),
+            if (emptyPeriod == null)
+              Text(
+                'Modifiez ou effacez les filtres.',
+                style: DsTypography.body.copyWith(color: colors.textSecondary),
+              ),
           ],
         ),
       ),
@@ -1035,19 +1083,15 @@ DsChipStatus _chipStatusFor(MaraudeCalendarTone tone) => switch (tone) {
   MaraudeCalendarTone.orange => DsChipStatus.pending,
 };
 
-List<Concert> _sortForDashboard(List<Concert> concerts) {
-  final now = DateTime.now();
-  final today = DateTime(now.year, now.month, now.day);
-  final sorted = List<Concert>.of(concerts);
-  sorted.sort((left, right) {
-    final leftIsPast = left.date.isBefore(today);
-    final rightIsPast = right.date.isBefore(today);
-    if (leftIsPast != rightIsPast) return leftIsPast ? 1 : -1;
-    return leftIsPast
+List<Concert> _sortForDashboard(
+  List<Concert> concerts, {
+  required bool newestFirst,
+}) {
+  return List<Concert>.of(concerts)..sort(
+    (left, right) => newestFirst
         ? right.date.compareTo(left.date)
-        : left.date.compareTo(right.date);
-  });
-  return sorted;
+        : left.date.compareTo(right.date),
+  );
 }
 
 String _concertStatusLabel(ConcertStatus status) {

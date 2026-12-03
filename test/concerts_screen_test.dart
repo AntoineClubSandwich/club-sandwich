@@ -96,11 +96,13 @@ void main() {
     await pumpConcerts(tester, [
       buildConcert(
         id: 'first',
+        date: DateTime.now(),
         artist: 'Premier artiste',
         selectedVolunteerCount: 1,
       ),
       buildConcert(
         id: 'second',
+        date: DateTime.now(),
         artist: 'Deuxième artiste',
         selectedVolunteerCount: 5,
       ),
@@ -112,9 +114,36 @@ void main() {
     expect(find.text('5 bénévoles'), findsOneWidget);
   });
 
+  testWidgets('les maraudes passées sont accessibles depuis l’historique', (
+    tester,
+  ) async {
+    final today = DateTime.now();
+    await pumpConcerts(tester, [
+      buildConcert(artist: 'Maraude du jour', date: today),
+      buildConcert(
+        id: 'past',
+        artist: 'Maraude passée',
+        date: today.subtract(const Duration(days: 1)),
+      ),
+    ]);
+
+    expect(find.text('Maraude du jour'), findsOneWidget);
+    expect(find.text('Maraude passée'), findsNothing);
+
+    await tester.tap(find.text('Historique'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Maraude du jour'), findsNothing);
+    expect(find.text('Maraude passée'), findsOneWidget);
+  });
+
   testWidgets('un clic sur une carte ouvre sa route détaillée', (tester) async {
     await pumpConcerts(tester, [
-      buildConcert(id: 'first', artist: 'Premier artiste'),
+      buildConcert(
+        id: 'first',
+        date: DateTime.now(),
+        artist: 'Premier artiste',
+      ),
     ]);
 
     await tester.tap(find.text('Premier artiste'));
@@ -127,7 +156,7 @@ void main() {
     tester,
   ) async {
     await pumpConcerts(tester, [
-      buildConcert(id: 'concert-id', artist: 'Artiste'),
+      buildConcert(id: 'concert-id', date: DateTime.now(), artist: 'Artiste'),
     ]);
 
     await tester.tap(find.text('Nouvelle maraude'));
@@ -414,7 +443,7 @@ void main() {
   ) async {
     final repository = _FakeConcertRepository();
     await pumpConcerts(tester, [
-      buildConcert(id: 'concert-id', venue: testVenue),
+      buildConcert(id: 'concert-id', date: DateTime.now(), venue: testVenue),
     ], concertRepository: repository);
 
     await tester.tap(find.byTooltip('Actions'));
@@ -439,7 +468,7 @@ void main() {
     final repository = _FakeConcertRepository();
     await pumpConcerts(
       tester,
-      [buildConcert(id: 'concert-id')],
+      [buildConcert(id: 'concert-id', date: DateTime.now())],
       concertRepository: repository,
       userContext: const CurrentUserContext(
         profileId: 'admin-profile-id',
@@ -464,7 +493,9 @@ void main() {
   testWidgets('le tourneur peut modifier sans voir la suppression', (
     tester,
   ) async {
-    await pumpConcerts(tester, [buildConcert(id: 'concert-id')]);
+    await pumpConcerts(tester, [
+      buildConcert(id: 'concert-id', date: DateTime.now()),
+    ]);
 
     await tester.tap(find.byTooltip('Actions'));
     await tester.pumpAndSettle();
@@ -481,7 +512,7 @@ void main() {
       buildConcert(
         id: 'agenda-id',
         artist: 'Artiste agenda',
-        date: DateTime(now.year, now.month, 15),
+        date: DateTime(now.year, now.month, now.day),
         time: '21:30:00',
         venue: testVenue,
         selectedVolunteerCount: 3,
@@ -503,7 +534,7 @@ void main() {
   testWidgets('navigue entre les mois et revient à aujourd’hui', (
     tester,
   ) async {
-    await pumpConcerts(tester, [buildConcert()]);
+    await pumpConcerts(tester, [buildConcert(date: DateTime.now())]);
     await tester.tap(find.text('Calendrier'));
     await tester.pumpAndSettle();
     final initialHeading = _agendaHeading(tester);
@@ -551,7 +582,10 @@ void main() {
   ) async {
     final now = DateTime.now();
     final router = await pumpConcerts(tester, [
-      buildConcert(id: 'remembered', date: DateTime(now.year, now.month)),
+      buildConcert(
+        id: 'remembered',
+        date: DateTime(now.year, now.month, now.day),
+      ),
     ]);
 
     await tester.tap(find.text('Calendrier'));
@@ -613,6 +647,7 @@ void main() {
       [
         buildConcert(
           id: 'matching',
+          date: DateTime.now(),
           organizationId: 'organization-alpha',
           artist: 'Artiste correspondant',
           venue: testVenue,
@@ -623,6 +658,7 @@ void main() {
         ),
         buildConcert(
           id: 'other',
+          date: DateTime.now(),
           organizationId: 'organization-beta',
           artist: 'Autre artiste',
           venue: const Venue(
@@ -707,17 +743,20 @@ void main() {
       [
         buildConcert(
           id: 'alpha-concert',
+          date: DateTime.now(),
           organizationId: 'organization-alpha',
           artist: 'Concert Alpha',
           cateringContactName: 'Traiteur Dupont',
         ),
         buildConcert(
           id: 'beta-concert',
+          date: DateTime.now(),
           organizationId: 'organization-beta',
           artist: 'Concert Beta',
         ),
         buildConcert(
           id: 'gamma-concert',
+          date: DateTime.now(),
           organizationId: 'organization-gamma',
           artist: 'Concert Gamma',
           cateringContactName: 'Traiteur Martin',

@@ -81,21 +81,27 @@ class _VolunteersScreenState extends ConsumerState<VolunteersScreen> {
                   message: 'Impossible de charger vos maraudes.',
                   onRetry: () => ref.invalidate(maraudeOverviewProvider),
                 ),
-                data: (items) => viewMode == ConcertViewMode.list
-                    ? _VolunteerMaraudes(items: items)
-                    : SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 48),
-                        child: MaraudeCalendar(
-                          month: _displayedMonth,
-                          items: items
-                              .map(_volunteerCalendarItem)
-                              .toList(growable: false),
-                          onPreviousMonth: () => _changeMonth(-1),
-                          onNextMonth: () => _changeMonth(1),
-                          onToday: _goToCurrentMonth,
-                          onOpen: (id) => context.go('/maraudes/$id'),
-                        ),
-                      ),
+                data: (items) {
+                  final agenda = VolunteerMaraudeAgenda(items, DateTime.now());
+                  if (viewMode == ConcertViewMode.list) {
+                    return _VolunteerMaraudes(agenda: agenda);
+                  }
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 48),
+                    child: MaraudeCalendar(
+                      month: _displayedMonth,
+                      items: [
+                        ...agenda.toConfirm,
+                        ...agenda.toAnswer,
+                        ...agenda.upcoming,
+                      ].map(_volunteerCalendarItem).toList(growable: false),
+                      onPreviousMonth: () => _changeMonth(-1),
+                      onNextMonth: () => _changeMonth(1),
+                      onToday: _goToCurrentMonth,
+                      onOpen: (id) => context.go('/maraudes/$id'),
+                    ),
+                  );
+                },
               ),
             ),
           ],
@@ -398,104 +404,73 @@ class _EmptyVolunteers extends StatelessWidget {
 }
 
 class _VolunteerMaraudes extends StatelessWidget {
-  const _VolunteerMaraudes({required this.items});
+  const _VolunteerMaraudes({required this.agenda});
 
-  final List<MaraudeOverview> items;
+  final VolunteerMaraudeAgenda agenda;
 
   @override
   Widget build(BuildContext context) {
-    final open = items.where((item) => item.isOpenForApplication).toList()
-      ..sort(_compareOpenMaraudes);
-    final ownItems = items
-        .where((item) => item.ownStatus != null)
-        .toList(growable: false);
-    final today = DateTime.now();
-    final todayDate = DateTime(today.year, today.month, today.day);
-    final upcoming =
-        ownItems
-            .where(
-              (item) =>
-                  !item.date.isBefore(todayDate) &&
-                  item.maraudeStatus != MaraudeStatus.completed &&
-                  item.maraudeStatus != MaraudeStatus.cancelled &&
-                  (item.ownStatus == ConcertVolunteerStatus.pending ||
-                      item.ownStatus == ConcertVolunteerStatus.selected),
-            )
-            .toList()
-          ..sort((a, b) => a.date.compareTo(b.date));
-    final toRegularize =
-        ownItems
-            .where(
-              (item) =>
-                  item.date.isBefore(todayDate) &&
-                  item.maraudeStatus != MaraudeStatus.completed &&
-                  item.maraudeStatus != MaraudeStatus.cancelled &&
-                  (item.ownStatus == ConcertVolunteerStatus.pending ||
-                      item.ownStatus == ConcertVolunteerStatus.selected),
-            )
-            .toList()
-          ..sort((a, b) => b.date.compareTo(a.date));
-    final history =
-        ownItems
-            .where(
-              (item) =>
-                  item.ownStatus == ConcertVolunteerStatus.notSelected ||
-                  item.ownStatus == ConcertVolunteerStatus.withdrawn ||
-                  (item.maraudeStatus == MaraudeStatus.completed &&
-                      item.ownStatus == ConcertVolunteerStatus.selected),
-            )
-            .toList()
-          ..sort((a, b) => b.date.compareTo(a.date));
-
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 48),
       children: [
-        if (open.isEmpty && upcoming.isEmpty && toRegularize.isEmpty)
-          Builder(
-            builder: (context) {
-              final colors = Theme.of(context).extension<DsTokens>()!.colors;
-              return Text(
-                'Aucune maraude à venir.',
-                style: DsTypography.body.copyWith(color: colors.textSecondary),
-              );
-            },
+        if (agenda.toConfirm.isEmpty &&
+            agenda.toAnswer.isEmpty &&
+            agenda.upcoming.isEmpty)
+          Text(
+            'Aucune maraude à venir.',
+            style: DsTypography.body.copyWith(
+              color: Theme.of(
+                context,
+              ).extension<DsTokens>()!.colors.textSecondary,
+            ),
           ),
         MaraudeListSection(
+          title: 'Participation à confirmer',
+          items: agenda.toConfirm,
+          actionLabel: 'Confirmer ma participation',
+        ),
+        MaraudeListSection(
           title: 'Maraudes ouvertes',
-          items: open,
+          items: agenda.toAnswer,
           showAnswerActions: true,
         ),
         MaraudeListSection(
           title: 'À venir',
-          items: upcoming,
-          actionLabelFor: (item) => _availabilityLabel(item.ownStatus!),
+          items: agenda.upcoming,
+          showAnswerActionsFor: (item) => item.isOpenForApplication,
+          actionLabelFor: (item) => switch (item.ownStatus) {
+            ConcertVolunteerStatus.pending => 'Disponibilité transmise',
+            ConcertVolunteerStatus.selected =>
+              'Voir les informations pratiques',
+            _ => 'Consulter la maraude',
+          },
         ),
-        MaraudeListSection(
-          title: 'À régulariser',
-          items: toRegularize,
-          actionLabelFor: (item) => _availabilityLabel(item.ownStatus!),
-        ),
-        MaraudeListSection(
-          title: 'Historique personnel',
-          items: history,
-          canOpenFor: (item) =>
-              item.ownStatus == ConcertVolunteerStatus.selected,
-          actionLabelFor: (item) =>
-              item.ownStatus == ConcertVolunteerStatus.selected
-              ? 'Consulter la maraude'
-              : _availabilityLabel(item.ownStatus!),
-        ),
+        if (agenda.toRegularize.isNotEmpty || agenda.history.isNotEmpty)
+          ExpansionTile(
+            title: const Text('Historique personnel'),
+            children: [
+              MaraudeListSection(
+                title: 'À régulariser',
+                items: agenda.toRegularize,
+                actionLabelFor: (item) => _availabilityLabel(item.ownStatus!),
+              ),
+              MaraudeListSection(
+                title: 'Maraudes archivées',
+                items: agenda.history,
+                canOpenFor: (item) =>
+                    item.ownStatus == ConcertVolunteerStatus.selected,
+                actionLabelFor: (item) =>
+                    item.ownStatus == ConcertVolunteerStatus.selected
+                    ? 'Consulter la maraude'
+                    : item.ownStatus == null
+                    ? 'Indisponible'
+                    : _availabilityLabel(item.ownStatus!),
+              ),
+            ],
+          ),
       ],
     );
   }
-}
-
-/// Open maraudes the volunteer already said no to go last.
-int _compareOpenMaraudes(MaraudeOverview a, MaraudeOverview b) {
-  if (a.isOwnUnavailable != b.isOwnUnavailable) {
-    return a.isOwnUnavailable ? 1 : -1;
-  }
-  return a.date.compareTo(b.date);
 }
 
 String _availabilityLabel(ConcertVolunteerStatus status) {

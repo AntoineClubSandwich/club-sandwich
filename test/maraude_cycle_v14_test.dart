@@ -445,14 +445,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Prochaines maraudes'), findsOneWidget);
-    expect(find.text('Activité récente'), findsOneWidget);
     expect(find.text('Artiste future'), findsOneWidget);
-    expect(find.text('Artiste completed'), findsOneWidget);
-    expect(find.text('Artiste future-completed'), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.text('Artiste future-completed')).dy,
-      greaterThan(tester.getTopLeft(find.text('Activité récente')).dy),
-    );
+    expect(find.text('Artiste completed'), findsNothing);
+    expect(find.text('Artiste future-completed'), findsNothing);
     expect(
       find.text('Invitations nécessitant votre attention'),
       findsOneWidget,
@@ -470,11 +465,7 @@ void main() {
       tester.view.resetPhysicalSize();
     });
     final items = [
-      _overview(
-        id: 'open',
-        date: DateTime.now().subtract(const Duration(days: 1)),
-        status: MaraudeStatus.open,
-      ),
+      _overview(id: 'open', date: DateTime.now(), status: MaraudeStatus.open),
       _overview(
         id: 'selected',
         date: DateTime.now().add(const Duration(days: 1)),
@@ -728,7 +719,7 @@ void main() {
     final items = [
       _overview(
         id: 'without-application',
-        date: DateTime.now().subtract(const Duration(days: 1)),
+        date: DateTime.now(),
         status: MaraudeStatus.open,
       ),
       _overview(
@@ -736,6 +727,11 @@ void main() {
         date: DateTime.now().add(const Duration(days: 1)),
         status: MaraudeStatus.open,
         ownStatus: ConcertVolunteerStatus.pending,
+      ),
+      _overview(
+        id: 'past-open',
+        date: DateTime.now().subtract(const Duration(days: 1)),
+        status: MaraudeStatus.open,
       ),
     ];
 
@@ -749,9 +745,52 @@ void main() {
 
     expect(find.text('Maraudes ouvertes'), findsOneWidget);
     expect(find.text('Artiste without-application'), findsOneWidget);
+    expect(find.text('Artiste past-open'), findsNothing);
+    expect(find.text('Consulter la maraude'), findsOneWidget);
+    expect(find.text('Je ne suis pas disponible'), findsOneWidget);
     expect(find.text('Je me propose'), findsOneWidget);
     expect(find.text('Artiste own-pending'), findsOneWidget);
     expect(find.text('Disponibilité transmise'), findsOneWidget);
+  });
+
+  testWidgets('ouvre une maraude sans enregistrer de réponse', (tester) async {
+    final repository = _CardAnswerRepository();
+    final router = GoRouter(
+      initialLocation: '/maraudes',
+      routes: [
+        GoRoute(path: '/maraudes', builder: (_, _) => const VolunteersScreen()),
+        GoRoute(
+          path: '/maraudes/:id',
+          builder: (_, state) => Text('Détail ${state.pathParameters['id']}'),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          concertVolunteerRepositoryProvider.overrideWithValue(repository),
+          maraudeOverviewProvider.overrideWith(
+            (ref) async => [
+              _overview(
+                id: 'consultation',
+                date: DateTime.now(),
+                status: MaraudeStatus.open,
+              ),
+            ],
+          ),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Consulter la maraude'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Détail consultation'), findsOneWidget);
+    expect(repository.appliedConcertIds, isEmpty);
+    expect(repository.unavailableConcertIds, isEmpty);
   });
 
   testWidgets(
@@ -779,6 +818,9 @@ void main() {
       expect(find.text('À venir'), findsNothing);
       expect(find.text('Aucune maraude à venir.'), findsOneWidget);
       expect(find.text('Historique personnel'), findsOneWidget);
+      expect(find.text('Artiste future-refused'), findsNothing);
+      await tester.tap(find.text('Historique personnel'));
+      await tester.pumpAndSettle();
       expect(find.text('Artiste future-refused'), findsOneWidget);
       expect(find.text('Non sélectionné'), findsOneWidget);
     },
@@ -805,6 +847,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('Artiste past-selected'), findsNothing);
+    await tester.tap(find.text('Historique personnel'));
+    await tester.pumpAndSettle();
     expect(find.text('À régulariser'), findsOneWidget);
     expect(find.text('Artiste past-selected'), findsOneWidget);
   });
@@ -835,6 +880,9 @@ void main() {
 
       expect(find.text('À venir'), findsNothing);
       expect(find.text('Historique personnel'), findsOneWidget);
+      expect(find.text('Artiste future-completed'), findsNothing);
+      await tester.tap(find.text('Historique personnel'));
+      await tester.pumpAndSettle();
       expect(find.text('Artiste future-completed'), findsOneWidget);
       expect(find.text('15,7 kg'), findsOneWidget);
     },
@@ -849,18 +897,18 @@ void main() {
       final items = [
         _overview(
           id: 'open-calendar',
-          date: DateTime(now.year, now.month, 10),
+          date: DateTime(now.year, now.month + 1, 10),
           status: MaraudeStatus.open,
         ),
         _overview(
           id: 'pending-calendar',
-          date: DateTime(now.year, now.month, 11),
+          date: DateTime(now.year, now.month + 1, 11),
           status: MaraudeStatus.open,
           ownStatus: ConcertVolunteerStatus.pending,
         ),
         _overview(
           id: 'selected-calendar',
-          date: DateTime(now.year, now.month, 12),
+          date: DateTime(now.year, now.month + 1, 12),
           status: MaraudeStatus.teamReady,
           ownStatus: ConcertVolunteerStatus.selected,
         ),
@@ -898,6 +946,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('month-agenda')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('agenda-next-month')));
+      await tester.pumpAndSettle();
       expect(find.text('Artiste open-calendar'), findsOneWidget);
       expect(find.text('Artiste pending-calendar'), findsOneWidget);
       expect(find.text('Artiste selected-calendar'), findsOneWidget);

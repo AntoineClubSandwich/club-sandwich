@@ -535,6 +535,14 @@ class _MobileMaraudeCalendar extends StatelessWidget {
       key: const ValueKey('mobile-agenda'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (grouped.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: DsSpacing.lg),
+            child: Text(
+              'Aucune maraude à afficher.',
+              style: DsTypography.body.copyWith(color: colors.textSecondary),
+            ),
+          ),
         for (final entry in grouped.entries) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),

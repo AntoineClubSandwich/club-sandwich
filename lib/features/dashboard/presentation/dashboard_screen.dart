@@ -22,7 +22,6 @@ import 'package:club_sandwich/features/concerts/domain/concert.dart';
 import 'package:club_sandwich/features/concerts/domain/maraude_operation.dart';
 import 'package:club_sandwich/features/concerts/presentation/concert_formatters.dart';
 import 'package:club_sandwich/features/concerts/presentation/maraude_list_section.dart';
-import 'package:club_sandwich/features/concerts/presentation/maraude_overview_card.dart';
 import 'package:club_sandwich/features/exports/presentation/maraude_export_dialog.dart';
 import 'package:club_sandwich/features/organizations/data/organization_providers.dart';
 import 'package:club_sandwich/features/profiles/data/profile_providers.dart';
@@ -125,17 +124,6 @@ class _DashboardContent extends StatelessWidget {
           ),
           if (role == AppUserRole.volunteer)
             VolunteerAvailabilityBanner(items: items),
-          const SizedBox(height: DsSpacing.xxl),
-          _FadeIn(
-            child: _AchievementSummary(
-              role: role,
-              items: items,
-              invitations: invitations,
-              creditSummary: creditSummary,
-            ),
-          ),
-          const SizedBox(height: DsSpacing.xxl),
-          const DsSectionHeader(title: 'À faire maintenant'),
         ],
         if (invitationsUnavailable) ...[
           const SizedBox(height: 16),
@@ -152,6 +140,17 @@ class _DashboardContent extends StatelessWidget {
           _PromoterDashboard(items: items, invitations: invitations)
         else
           _VolunteerDashboard(items: items, invitations: invitations),
+        if (role != AppUserRole.admin) ...[
+          const SizedBox(height: DsSpacing.xxl),
+          _FadeIn(
+            child: _AchievementSummary(
+              role: role,
+              items: items,
+              invitations: invitations,
+              creditSummary: creditSummary,
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -182,7 +181,12 @@ class _RoleDashboardHero extends StatelessWidget {
           item.maraudeStatus != MaraudeStatus.cancelled,
     );
     final openCount = items
-        .where((item) => item.isOpenForApplication && !item.isOwnUnavailable)
+        .where(
+          (item) =>
+              !item.date.isBefore(today) &&
+              item.isOpenForApplication &&
+              !item.isOwnUnavailable,
+        )
         .length;
     final isVolunteer = role == AppUserRole.volunteer;
     final subtitle = isVolunteer
@@ -462,7 +466,6 @@ class _PromoterDashboard extends StatelessWidget {
             )
             .toList()
           ..sort((a, b) => a.date.compareTo(b.date));
-    final upcomingIds = upcoming.map((item) => item.concertId).toSet();
     final activeInvitations = invitations
         .where(
           (campaign) =>
@@ -474,12 +477,6 @@ class _PromoterDashboard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _RoleQuickActionsSection(
-          role: AppUserRole.promoter,
-          onExport: () =>
-              showMaraudeExportDialog(context, AppUserRole.promoter),
-        ),
-        const SizedBox(height: DsSpacing.xxl),
         MaraudeListSection(
           title: 'Prochaines maraudes',
           items: upcoming.take(5).toList(),
@@ -489,19 +486,11 @@ class _PromoterDashboard extends StatelessWidget {
           role: AppUserRole.promoter,
           campaigns: activeInvitations,
         ),
-        if (items.isNotEmpty) ...[
-          const SizedBox(height: 18),
-          Text(
-            'Activité récente',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
-          const SizedBox(height: 8),
-          for (final item
-              in items
-                  .where((item) => !upcomingIds.contains(item.concertId))
-                  .take(3))
-            MaraudeOverviewCard(maraude: item),
-        ],
+        _RoleQuickActionsSection(
+          role: AppUserRole.promoter,
+          onExport: () =>
+              showMaraudeExportDialog(context, AppUserRole.promoter),
+        ),
       ],
     );
   }
@@ -537,12 +526,6 @@ class _RoleQuickActionsSection extends StatelessWidget {
             ),
           ]
         : <(IconData, String, VoidCallback, bool)>[
-            (
-              DsIcons.truck,
-              'Voir les maraudes',
-              () => context.go('/maraudes'),
-              true,
-            ),
             (
               DsIcons.mail,
               'Voir les invitations',
@@ -786,11 +769,6 @@ class _AdminDashboard extends ConsumerWidget {
             ),
             const SizedBox(height: DsSpacing.lg),
           ],
-          _InvitationDashboardSection(
-            role: AppUserRole.admin,
-            campaigns: actionableInvitations,
-          ),
-          const _PendingDocumentsSection(),
           _PremiumMaraudeSection(
             title: 'Équipes prêtes à valider',
             items: teamsReadyToValidate,
@@ -823,7 +801,17 @@ class _AdminDashboard extends ConsumerWidget {
                 '${item.pendingCreditValidationCount} '
                 '${item.pendingCreditValidationCount == 1 ? 'crédit à valider' : 'crédits à valider'}',
           ),
+          _InvitationDashboardSection(
+            role: AppUserRole.admin,
+            campaigns: actionableInvitations,
+          ),
+          const _PendingDocumentsSection(),
           if (totalActionsCount > 0) const SizedBox(height: DsSpacing.xxl),
+          _PremiumMaraudeSection(
+            title: 'Prochaines maraudes',
+            items: upcoming.take(5).toList(),
+            actionLabel: 'Ouvrir la fiche opérationnelle',
+          ),
           _FadeIn(
             child: _AdminKpiGrid(
               monthlyMaraudes: monthItems.length,
@@ -845,11 +833,6 @@ class _AdminDashboard extends ConsumerWidget {
           const SizedBox(height: DsSpacing.xxl),
           _FadeIn(child: _ActivityTimeline(history: history)),
           const SizedBox(height: DsSpacing.xxl),
-          _PremiumMaraudeSection(
-            title: 'Prochaines maraudes',
-            items: upcoming.take(5).toList(),
-            actionLabel: 'Ouvrir la fiche opérationnelle',
-          ),
         ],
       ),
     );
@@ -1733,76 +1716,61 @@ class _VolunteerDashboard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final today = _day(DateTime.now());
-    final open = items.where((item) => item.isOpenForApplication).toList()
-      ..sort((a, b) {
-        // Open maraudes the volunteer already said no to go last.
-        if (a.isOwnUnavailable != b.isOwnUnavailable) {
-          return a.isOwnUnavailable ? 1 : -1;
-        }
-        return a.date.compareTo(b.date);
-      });
-    final confirmationPending =
-        items
-            .where(
-              (item) =>
-                  !item.date.isBefore(today) &&
-                  item.ownStatus == ConcertVolunteerStatus.selected &&
-                  item.ownConfirmationStatus !=
-                      VolunteerConfirmationStatus.confirmed,
-            )
-            .toList()
-          ..sort((a, b) => a.date.compareTo(b.date));
-    final selected =
-        items
-            .where(
-              (item) =>
-                  !item.date.isBefore(today) &&
-                  item.ownStatus == ConcertVolunteerStatus.selected &&
-                  item.maraudeStatus != MaraudeStatus.completed &&
-                  item.maraudeStatus != MaraudeStatus.cancelled &&
-                  item.ownConfirmationStatus ==
-                      VolunteerConfirmationStatus.confirmed,
-            )
-            .toList()
-          ..sort((a, b) => a.date.compareTo(b.date));
-    final pending = items
-        .where(
-          (item) =>
-              !item.date.isBefore(today) &&
-              item.ownStatus == ConcertVolunteerStatus.pending,
-        )
+    final agenda = VolunteerMaraudeAgenda(items, DateTime.now());
+    final missions = agenda.upcoming
+        .where((item) => item.ownStatus == ConcertVolunteerStatus.selected)
+        .toList();
+    final pending = agenda.upcoming
+        .where((item) => item.ownStatus == ConcertVolunteerStatus.pending)
         .toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const _RoleQuickActionsSection(role: AppUserRole.volunteer),
-        const SizedBox(height: DsSpacing.xxl),
-        MaraudeListSection(
-          title: 'Maraudes ouvertes',
-          items: open,
-          showAnswerActions: true,
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: OutlinedButton.icon(
+            onPressed: () => context.go('/maraudes'),
+            icon: const Icon(DsIcons.calendar),
+            label: const Text('Toutes les maraudes à venir'),
+          ),
         ),
+        const SizedBox(height: DsSpacing.lg),
         MaraudeListSection(
           title: 'Participation à confirmer',
-          items: confirmationPending,
+          items: agenda.toConfirm,
           actionLabel: 'Confirmer ma participation',
         ),
         MaraudeListSection(
+          title: 'Maraudes ouvertes',
+          items: agenda.toAnswer.take(3).toList(),
+          showAnswerActions: true,
+        ),
+        MaraudeListSection(
           title: 'Prochaine mission',
-          items: selected.take(1).toList(),
+          items: missions.take(1).toList(),
           actionLabel: 'Voir les informations pratiques',
         ),
         MaraudeListSection(
           title: 'Disponibilités en attente',
-          items: pending,
+          items: pending.take(3).toList(),
           actionLabel: 'En attente de sélection',
+        ),
+        MaraudeListSection(
+          title: 'Indisponibilités renseignées',
+          items: agenda.upcoming
+              .where(
+                (item) => item.isOpenForApplication && item.isOwnUnavailable,
+              )
+              .take(3)
+              .toList(),
+          showAnswerActions: true,
         ),
         _InvitationDashboardSection(
           role: AppUserRole.volunteer,
           campaigns: invitations,
         ),
+        const _RoleQuickActionsSection(role: AppUserRole.volunteer),
       ],
     );
   }

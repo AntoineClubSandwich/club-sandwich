@@ -232,3 +232,43 @@ String? _nullIfBlank(String? value) {
   final trimmed = value?.trim();
   return trimmed == null || trimmed.isEmpty ? null : trimmed;
 }
+
+/// The volunteer's active agenda, ordered by date within each priority.
+class VolunteerMaraudeAgenda {
+  VolunteerMaraudeAgenda(Iterable<MaraudeOverview> items, DateTime now) {
+    final today = DateTime(now.year, now.month, now.day);
+    final ordered = items.toList()..sort((a, b) => a.date.compareTo(b.date));
+    for (final item in ordered) {
+      final isPast = item.date.isBefore(today);
+      final isClosed =
+          item.maraudeStatus == MaraudeStatus.completed ||
+          item.maraudeStatus == MaraudeStatus.cancelled;
+      final isParticipating =
+          item.ownStatus == ConcertVolunteerStatus.pending ||
+          item.ownStatus == ConcertVolunteerStatus.selected;
+      if (isPast && !isClosed && isParticipating) {
+        toRegularize.add(item);
+      } else if (isPast ||
+          isClosed ||
+          item.ownStatus == ConcertVolunteerStatus.notSelected ||
+          item.ownStatus == ConcertVolunteerStatus.withdrawn) {
+        if (item.ownStatus != null || item.isOwnUnavailable) history.add(item);
+      } else if (item.ownStatus == ConcertVolunteerStatus.selected &&
+          item.ownConfirmationStatus != VolunteerConfirmationStatus.confirmed) {
+        toConfirm.add(item);
+      } else if (item.isOpenForApplication && !item.isOwnUnavailable) {
+        toAnswer.add(item);
+      } else {
+        upcoming.add(item);
+      }
+    }
+    history.sort((a, b) => b.date.compareTo(a.date));
+    toRegularize.sort((a, b) => b.date.compareTo(a.date));
+  }
+
+  final toConfirm = <MaraudeOverview>[];
+  final toAnswer = <MaraudeOverview>[];
+  final upcoming = <MaraudeOverview>[];
+  final toRegularize = <MaraudeOverview>[];
+  final history = <MaraudeOverview>[];
+}

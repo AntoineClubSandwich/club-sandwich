@@ -15,6 +15,7 @@ class MaraudeListSection extends StatelessWidget {
     this.actionLabelFor,
     this.canOpenFor,
     this.showAnswerActions = false,
+    this.showAnswerActionsFor,
     super.key,
   });
 
@@ -24,6 +25,7 @@ class MaraudeListSection extends StatelessWidget {
   final String Function(MaraudeOverview)? actionLabelFor;
   final bool Function(MaraudeOverview)? canOpenFor;
   final bool showAnswerActions;
+  final bool Function(MaraudeOverview)? showAnswerActionsFor;
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +53,8 @@ class MaraudeListSection extends StatelessWidget {
                       maraude: item,
                       actionLabel: actionLabelFor?.call(item) ?? actionLabel,
                       canOpen: canOpenFor?.call(item) ?? true,
-                      showAnswerActions: showAnswerActions,
+                      showAnswerActions:
+                          showAnswerActionsFor?.call(item) ?? showAnswerActions,
                     ),
                   ),
               ],
