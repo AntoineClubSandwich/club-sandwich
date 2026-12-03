@@ -124,7 +124,7 @@ class _VolunteerDirectory extends ConsumerStatefulWidget {
 
 class _VolunteerDirectoryState extends ConsumerState<_VolunteerDirectory> {
   bool _showFilter = false;
-  Concert? _maraude;
+  List<Concert> _maraudes = const [];
 
   @override
   Widget build(BuildContext context) => Theme(
@@ -142,23 +142,30 @@ class _VolunteerDirectoryState extends ConsumerState<_VolunteerDirectory> {
               onRetry: widget.onRetry,
             ),
             data: (items) {
-              final maraude = _maraude;
-              final replies = maraude == null
-                  ? null
-                  : ref.watch(concertVolunteerSectionProvider(maraude.id));
-              final responseData = replies?.asData?.value;
+              final replies = {
+                for (final maraude in _maraudes)
+                  maraude: ref.watch(
+                    concertVolunteerSectionProvider(maraude.id),
+                  ),
+              };
+              final failed = replies.entries.where(
+                (entry) => entry.value.hasError,
+              );
               final volunteers = items
                   .where((item) {
                     if (item.role != AppUserRole.volunteer) return false;
-                    if (maraude == null) return true;
-                    return responseData != null &&
-                        item.status == UserAccountStatus.active &&
-                        volunteerReminderReason(
-                              maraude,
-                              responseData,
-                              item.profileId,
-                            ) ==
-                            VolunteerReminderReason.noReply;
+                    if (replies.isEmpty) return true;
+                    return item.status == UserAccountStatus.active &&
+                        replies.entries.any((entry) {
+                          final response = entry.value.asData?.value;
+                          return response != null &&
+                              volunteerReminderReason(
+                                    entry.key,
+                                    response,
+                                    item.profileId,
+                                  ) ==
+                                  VolunteerReminderReason.noReply;
+                        });
                   })
                   .toList(growable: false);
               return ListView(
@@ -183,38 +190,46 @@ class _VolunteerDirectoryState extends ConsumerState<_VolunteerDirectory> {
                       selected: _showFilter,
                       onSelected: (enabled) => setState(() {
                         _showFilter = enabled;
-                        if (!enabled) _maraude = null;
+                        if (!enabled) _maraudes = const [];
                       }),
                     ),
                   ),
                   if (_showFilter)
                     VolunteerReminderMaraudePicker(
-                      selected: maraude,
-                      onSelected: (value) {
-                        if (value != null) {
-                          ref.invalidate(
-                            concertVolunteerSectionProvider(value.id),
-                          );
+                      selected: _maraudes,
+                      onChanged: (value) {
+                        for (final item in value) {
+                          if (!_maraudes.any(
+                            (selected) => selected.id == item.id,
+                          )) {
+                            ref.invalidate(
+                              concertVolunteerSectionProvider(item.id),
+                            );
+                          }
                         }
-                        setState(() => _maraude = value);
+                        setState(() => _maraudes = value);
                       },
                     ),
                   const SizedBox(height: DsSpacing.lg),
-                  if (replies?.isLoading == true)
+                  if (replies.values.any((reply) => reply.isLoading))
                     const AppLoadingState(label: 'Vérification des réponses')
-                  else if (replies?.hasError == true)
+                  else if (failed.isNotEmpty)
                     AppErrorState(
                       message: 'Impossible de charger les réponses.',
-                      onRetry: () => ref.invalidate(
-                        concertVolunteerSectionProvider(maraude!.id),
-                      ),
+                      onRetry: () {
+                        for (final entry in failed) {
+                          ref.invalidate(
+                            concertVolunteerSectionProvider(entry.key.id),
+                          );
+                        }
+                      },
                     )
                   else if (volunteers.isEmpty)
-                    if (maraude == null)
+                    if (_maraudes.isEmpty)
                       const _EmptyVolunteers()
                     else
                       const Text(
-                        'Aucun bénévole à relancer pour cette maraude.',
+                        'Aucun bénévole à relancer pour les maraudes sélectionnées.',
                       )
                   else
                     for (final volunteer in volunteers)
@@ -274,7 +289,7 @@ class _VolunteerDirectoryState extends ConsumerState<_VolunteerDirectory> {
                                       onPressed: () => _showReminder(
                                         context,
                                         volunteer,
-                                        maraude,
+                                        _maraudes,
                                       ),
                                     ),
                                   DsSecondaryButton(
@@ -301,9 +316,9 @@ class _VolunteerDirectoryState extends ConsumerState<_VolunteerDirectory> {
   void _showReminder(
     BuildContext context,
     ManagedUser volunteer,
-    Concert? maraude,
+    List<Concert> maraudes,
   ) {
-    if (maraude != null) {
+    for (final maraude in maraudes) {
       ref.invalidate(concertVolunteerSectionProvider(maraude.id));
     }
     showDialog<void>(
@@ -312,7 +327,7 @@ class _VolunteerDirectoryState extends ConsumerState<_VolunteerDirectory> {
         container: ProviderScope.containerOf(context),
         child: VolunteerReminderDialog(
           volunteer: volunteer,
-          initialMaraude: maraude,
+          initialMaraudes: maraudes,
         ),
       ),
     );

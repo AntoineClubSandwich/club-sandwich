@@ -43,82 +43,88 @@ void main() {
     expect(volunteerReminderReason(concert, section, 'alex'), isNull);
   });
 
-  testWidgets(
-    'filtre les réponses et copie un message en l’absence de numéro',
-    (tester) async {
-      final (concert, section) = _fixture();
-      String? clipboard;
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+  testWidgets('filtre plusieurs maraudes et copie une relance groupée', (
+    tester,
+  ) async {
+    final (concert, section) = _fixture();
+    final (second, secondSection) = _fixture(
+      id: 'concert-2',
+      artist: 'Deuxième concert',
+      selectedIds: ['camille', 'lea'],
+    );
+    String? clipboard;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          clipboard = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         SystemChannels.platform,
-        (call) async {
-          if (call.method == 'Clipboard.setData') {
-            clipboard = (call.arguments as Map)['text'] as String;
-          }
-          return null;
-        },
-      );
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-          SystemChannels.platform,
-          null,
-        ),
-      );
+        null,
+      ),
+    );
 
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            currentUserContextProvider.overrideWith(
-              (ref) async => const CurrentUserContext(
-                profileId: 'admin',
-                role: AppUserRole.admin,
-                status: UserAccountStatus.active,
-              ),
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          currentUserContextProvider.overrideWith(
+            (ref) async => const CurrentUserContext(
+              profileId: 'admin',
+              role: AppUserRole.admin,
+              status: UserAccountStatus.active,
             ),
-            managedUsersProvider.overrideWith(
-              (ref) async => [
-                _volunteer('lea', 'Léa'),
-                _volunteer('camille', 'Camille'),
-                _volunteer('alex', 'Alex'),
-              ],
-            ),
-            concertsProvider.overrideWith((ref) async => [concert]),
-            concertVolunteerSectionProvider(
-              concert.id,
-            ).overrideWith((ref) async => section),
-            volunteerReminderPhoneProvider(
-              'lea',
-            ).overrideWith((ref) async => null),
-          ],
-          child: const MaterialApp(home: VolunteersScreen()),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Sans réponse'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(DropdownButton<Concert>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Concert solidaire').last);
-      await tester.pumpAndSettle();
-      expect(find.text('Léa Test'), findsOneWidget);
-      expect(find.text('Camille Test'), findsNothing);
-      expect(find.text('Alex Test'), findsNothing);
-      await tester.tap(find.text('Relancer'));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Aucun numéro utilisable pour WhatsApp.'),
-        findsOneWidget,
-      );
-      final whatsApp = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'Ouvrir WhatsApp'),
-      );
-      expect(whatsApp.onPressed, isNull);
-      await tester.tap(find.text('Copier le message'));
-      await tester.pumpAndSettle();
-      expect(clipboard, contains('Salut Léa !'));
-      expect(clipboard, contains('#/maraudes/concert-id'));
-      expect(find.text('Message copié.'), findsOneWidget);
-    },
-  );
+          ),
+          managedUsersProvider.overrideWith(
+            (ref) async => [
+              _volunteer('lea', 'Léa'),
+              _volunteer('camille', 'Camille'),
+              _volunteer('alex', 'Alex'),
+            ],
+          ),
+          concertsProvider.overrideWith((ref) async => [concert, second]),
+          concertVolunteerSectionProvider(
+            concert.id,
+          ).overrideWith((ref) async => section),
+          concertVolunteerSectionProvider(
+            second.id,
+          ).overrideWith((ref) async => secondSection),
+          volunteerReminderPhoneProvider(
+            'lea',
+          ).overrideWith((ref) async => null),
+        ],
+        child: const MaterialApp(home: VolunteersScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sans réponse'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('concert-id')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('concert-2')));
+    await tester.pumpAndSettle();
+    expect(find.text('Léa Test'), findsOneWidget);
+    expect(find.text('Camille Test'), findsNothing);
+    expect(find.text('Alex Test'), findsNothing);
+    await tester.tap(find.text('Relancer'));
+    await tester.pumpAndSettle();
+    expect(find.text('Aucun numéro utilisable pour WhatsApp.'), findsOneWidget);
+    final whatsApp = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Ouvrir WhatsApp'),
+    );
+    expect(whatsApp.onPressed, isNull);
+    await tester.tap(find.text('Copier le message'));
+    await tester.pumpAndSettle();
+    expect(clipboard, contains('Salut Léa !'));
+    expect(clipboard, contains('#/maraudes/concert-id'));
+    expect(clipboard, contains('#/maraudes/concert-2'));
+    expect(clipboard, contains('confirmer ta place'));
+    expect(find.text('Message copié.'), findsOneWidget);
+  });
 }
 
 ManagedUser _volunteer(String id, String firstName) => ManagedUser(
@@ -131,13 +137,17 @@ ManagedUser _volunteer(String id, String firstName) => ManagedUser(
   invitedAt: DateTime(2026),
 );
 
-(Concert, ConcertVolunteerSectionData) _fixture() {
+(Concert, ConcertVolunteerSectionData) _fixture({
+  String id = 'concert-id',
+  String artist = 'Concert solidaire',
+  List<String> selectedIds = const ['camille'],
+}) {
   final today = DateTime.now();
   return (
     Concert(
-      id: 'concert-id',
+      id: id,
       organizationId: 'org',
-      artist: 'Concert solidaire',
+      artist: artist,
       date: DateTime(today.year, today.month, today.day + 7),
       status: ConcertStatus.planned,
       createdBy: 'admin',
@@ -148,15 +158,16 @@ ManagedUser _volunteer(String id, String firstName) => ManagedUser(
       counts: const ConcertVolunteerCounts.empty(),
       isAdmin: true,
       applications: [
-        ConcertVolunteerApplication(
-          id: 'application',
-          concertId: 'concert-id',
-          userId: 'camille',
-          status: ConcertVolunteerStatus.selected,
-          confirmationStatus: VolunteerConfirmationStatus.pending,
-          createdAt: today,
-          updatedAt: today,
-        ),
+        for (final userId in selectedIds)
+          ConcertVolunteerApplication(
+            id: 'application-$userId',
+            concertId: id,
+            userId: userId,
+            status: ConcertVolunteerStatus.selected,
+            confirmationStatus: VolunteerConfirmationStatus.pending,
+            createdAt: today,
+            updatedAt: today,
+          ),
       ],
       unavailableVolunteers: [
         ConcertVolunteerUnavailability(

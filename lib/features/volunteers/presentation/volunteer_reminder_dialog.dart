@@ -22,12 +22,12 @@ final volunteerReminderPhoneProvider = FutureProvider.autoDispose
 class VolunteerReminderMaraudePicker extends ConsumerWidget {
   const VolunteerReminderMaraudePicker({
     required this.selected,
-    required this.onSelected,
+    required this.onChanged,
     super.key,
   });
 
-  final Concert? selected;
-  final ValueChanged<Concert?> onSelected;
+  final List<Concert> selected;
+  final ValueChanged<List<Concert>> onChanged;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -54,23 +54,52 @@ class VolunteerReminderMaraudePicker extends ConsumerWidget {
                     .toList()
                   ..sort((a, b) => a.date.compareTo(b.date));
             if (maraudes.isEmpty) return const Text('Aucune maraude à venir.');
-            return DropdownButton<Concert>(
-              value: maraudes
-                  .where((entry) => entry.id == selected?.id)
-                  .firstOrNull,
-              isExpanded: true,
-              hint: const Text('Choisir une maraude'),
-              items: [
-                for (final concert in maraudes)
-                  DropdownMenuItem(
-                    value: concert,
-                    child: Text(
-                      '${concert.artist} · ${MaterialLocalizations.of(context).formatShortDate(concert.date)}',
-                      overflow: TextOverflow.ellipsis,
-                    ),
+            final selectedIds = selected.map((concert) => concert.id).toSet();
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Sélectionner une ou plusieurs maraudes'),
+                SizedBox(
+                  height: maraudes.length.clamp(1, 4) * 64.0,
+                  child: ListView.builder(
+                    primary: false,
+                    padding: EdgeInsets.zero,
+                    itemExtent: 64,
+                    itemCount: maraudes.length,
+                    itemBuilder: (context, index) {
+                      final concert = maraudes[index];
+                      return CheckboxListTile(
+                        key: ValueKey(concert.id),
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          concert.artist,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          MaterialLocalizations.of(
+                            context,
+                          ).formatShortDate(concert.date),
+                        ),
+                        value: selectedIds.contains(concert.id),
+                        onChanged: (checked) {
+                          final next = {...selectedIds};
+                          if (checked == true) {
+                            next.add(concert.id);
+                          } else {
+                            next.remove(concert.id);
+                          }
+                          onChanged(
+                            maraudes
+                                .where((entry) => next.contains(entry.id))
+                                .toList(),
+                          );
+                        },
+                      );
+                    },
                   ),
+                ),
               ],
-              onChanged: onSelected,
             );
           },
         );
@@ -80,12 +109,12 @@ class VolunteerReminderMaraudePicker extends ConsumerWidget {
 class VolunteerReminderDialog extends ConsumerStatefulWidget {
   const VolunteerReminderDialog({
     required this.volunteer,
-    this.initialMaraude,
+    this.initialMaraudes = const [],
     super.key,
   });
 
   final ManagedUser volunteer;
-  final Concert? initialMaraude;
+  final List<Concert> initialMaraudes;
 
   @override
   ConsumerState<VolunteerReminderDialog> createState() =>
@@ -94,23 +123,32 @@ class VolunteerReminderDialog extends ConsumerStatefulWidget {
 
 class _VolunteerReminderDialogState
     extends ConsumerState<VolunteerReminderDialog> {
-  late Concert? _maraude = widget.initialMaraude;
+  late List<Concert> _maraudes = widget.initialMaraudes;
   String? _feedback;
 
   @override
   Widget build(BuildContext context) {
     final volunteer = widget.volunteer;
-    final maraude = _maraude;
-    final section = maraude == null
+    final sections = {
+      for (final maraude in _maraudes)
+        maraude: ref.watch(concertVolunteerSectionProvider(maraude.id)),
+    };
+    final loading = sections.values.any((section) => section.isLoading);
+    final failed = sections.entries.where((entry) => entry.value.hasError);
+    final reminders = <(Concert, VolunteerReminderReason)>[];
+    for (final entry in sections.entries) {
+      final data = entry.value.asData?.value;
+      if (data == null) continue;
+      final reason = volunteerReminderReason(
+        entry.key,
+        data,
+        volunteer.profileId,
+      );
+      if (reason != null) reminders.add((entry.key, reason));
+    }
+    final message = loading || failed.isNotEmpty || reminders.isEmpty
         ? null
-        : ref.watch(concertVolunteerSectionProvider(maraude.id));
-    final data = section?.asData?.value;
-    final reason = maraude == null || data == null
-        ? null
-        : volunteerReminderReason(maraude, data, volunteer.profileId);
-    final message = maraude == null || reason == null
-        ? null
-        : _message(context, maraude, reason);
+        : _message(context, reminders);
     final phone = message == null
         ? null
         : ref.watch(volunteerReminderPhoneProvider(volunteer.profileId));
@@ -128,35 +166,42 @@ class _VolunteerReminderDialogState
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               VolunteerReminderMaraudePicker(
-                selected: maraude,
-                onSelected: (value) {
-                  if (value != null) {
-                    ref.invalidate(concertVolunteerSectionProvider(value.id));
+                selected: _maraudes,
+                onChanged: (value) {
+                  for (final item in value) {
+                    if (!_maraudes.any((selected) => selected.id == item.id)) {
+                      ref.invalidate(concertVolunteerSectionProvider(item.id));
+                    }
                   }
                   setState(() {
-                    _maraude = value;
+                    _maraudes = value;
                     _feedback = null;
                   });
                 },
               ),
-              if (section?.isLoading == true)
-                const AppLoadingState(label: 'Vérification de la réponse'),
-              if (section?.hasError == true)
+              if (loading)
+                const AppLoadingState(label: 'Vérification des réponses')
+              else if (failed.isNotEmpty)
                 AppErrorState(
-                  message: 'Impossible de vérifier la réponse.',
-                  onRetry: () => ref.invalidate(
-                    concertVolunteerSectionProvider(maraude!.id),
-                  ),
+                  message: 'Impossible de vérifier les réponses.',
+                  onRetry: () {
+                    for (final entry in failed) {
+                      ref.invalidate(
+                        concertVolunteerSectionProvider(entry.key.id),
+                      );
+                    }
+                  },
+                )
+              else if (_maraudes.isNotEmpty && reminders.isEmpty)
+                const Text(
+                  'Aucune relance à faire pour les maraudes sélectionnées.',
                 ),
-              if (data != null && message == null)
-                const Text('Aucune relance à faire pour cette maraude.'),
               if (message != null) ...[
                 const SizedBox(height: DsSpacing.md),
-                Text(
-                  reason!.label,
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-                const SizedBox(height: DsSpacing.sm),
+                if (reminders.length < _maraudes.length)
+                  Text(
+                    '${reminders.length} maraude(s) à relancer sur ${_maraudes.length} sélectionnée(s).',
+                  ),
                 SelectableText(message),
                 if (phone?.hasError == true)
                   const Text('Impossible de charger le numéro de téléphone.')
@@ -190,23 +235,30 @@ class _VolunteerReminderDialogState
 
   String _message(
     BuildContext context,
-    Concert maraude,
-    VolunteerReminderReason reason,
+    List<(Concert, VolunteerReminderReason)> reminders,
   ) {
     final firstName = widget.volunteer.firstName.trim();
     final greeting = firstName.isEmpty ? 'Salut !' : 'Salut $firstName !';
-    final date = MaterialLocalizations.of(context).formatFullDate(maraude.date);
-    final url =
-        '${authRedirectUrl()}#/maraudes/${Uri.encodeComponent(maraude.id)}';
-    final request = switch (reason) {
-      VolunteerReminderReason.noReply =>
-        'Est-ce que tu serais dispo pour la maraude du $date (${maraude.artist}) ? '
-            'Tu peux nous indiquer ta réponse, même si tu n’es pas dispo.',
-      VolunteerReminderReason.pendingConfirmation =>
-        'Tu as été sélectionné·e pour la maraude du $date (${maraude.artist}). '
-            'Peux-tu confirmer ta place dès que possible ?',
-    };
-    return '$greeting\n\n$request\n$url\n\nMerci !\nL’équipe Club Sandwich';
+    final requests = reminders
+        .map((entry) {
+          final (maraude, reason) = entry;
+          final date = MaterialLocalizations.of(
+            context,
+          ).formatFullDate(maraude.date);
+          final url =
+              '${authRedirectUrl()}#/maraudes/${Uri.encodeComponent(maraude.id)}';
+          final request = switch (reason) {
+            VolunteerReminderReason.noReply =>
+              'Est-ce que tu serais dispo pour la maraude du $date (${maraude.artist}) ? '
+                  'Tu peux nous indiquer ta réponse, même si tu n’es pas dispo.',
+            VolunteerReminderReason.pendingConfirmation =>
+              'Tu as été sélectionné·e pour la maraude du $date (${maraude.artist}). '
+                  'Peux-tu confirmer ta place dès que possible ?',
+          };
+          return '$request\n$url';
+        })
+        .join('\n\n');
+    return '$greeting\n\n$requests\n\nMerci !\nL’équipe Club Sandwich';
   }
 
   Future<void> _copy(String message) async {
