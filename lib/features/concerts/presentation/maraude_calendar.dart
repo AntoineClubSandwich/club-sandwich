@@ -28,6 +28,7 @@ class MaraudeViewToolbar extends StatelessWidget {
     required this.viewMode,
     required this.onViewChanged,
     required this.selectorKey,
+    this.action,
     super.key,
   });
 
@@ -35,12 +36,13 @@ class MaraudeViewToolbar extends StatelessWidget {
   final ConcertViewMode viewMode;
   final ValueChanged<ConcertViewMode> onViewChanged;
   final Key selectorKey;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).extension<DsTokens>()!.colors;
     final titleWidget = Text(
-      title.toUpperCase(),
+      title,
       style: DsTypography.h1.copyWith(color: colors.textPrimary),
     );
     final selector = Container(
@@ -87,6 +89,7 @@ class MaraudeViewToolbar extends StatelessWidget {
             children: [
               Expanded(child: titleWidget),
               selector,
+              if (action != null) ...[const SizedBox(width: 12), action!],
             ],
           );
         },
@@ -675,19 +678,5 @@ String _relativeDateLabel(DateTime date) {
 }
 
 String _monthLabel(DateTime month) {
-  const months = [
-    'janvier',
-    'février',
-    'mars',
-    'avril',
-    'mai',
-    'juin',
-    'juillet',
-    'août',
-    'septembre',
-    'octobre',
-    'novembre',
-    'décembre',
-  ];
-  return '${months[month.month - 1]} ${month.year}';
+  return '${frenchMonth(month)} ${month.year}';
 }

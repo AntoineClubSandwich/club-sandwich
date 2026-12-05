@@ -27,6 +27,8 @@ void main() {
   test('calcule l’arrivée recommandée quinze minutes avant', () {
     expect(recommendedArrivalFromDatabase('22:30:00'), '22:15');
     expect(recommendedArrivalFromDatabase('00:10:00'), '23:55');
+    expect(meetingTime('00:10:00'), '23 h 55 la veille');
+    expect(meetingTime(null), isNull);
   });
 
   test('valide légèrement les adresses e-mail non vides', () {
@@ -82,6 +84,7 @@ void main() {
     );
     expect(find.text('Aucun contact tourneur renseigné.'), findsOneWidget);
     expect(find.text('Contact catering'), findsNothing);
+    await tester.ensureVisible(find.text('Consulter'));
     await tester.tap(find.text('Consulter'));
     await tester.pump();
     expect(

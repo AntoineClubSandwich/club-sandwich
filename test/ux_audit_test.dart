@@ -207,7 +207,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Accueil'), findsWidgets);
+    expect(find.text('Aujourd’hui'), findsOneWidget);
+    expect(find.text('Mon espace'), findsOneWidget);
     expect(find.byKey(AppShell.desktopSidebarKey), findsNothing);
     expect(find.byType(DsTopBar), findsOneWidget);
     expect(tester.takeException(), isNull);

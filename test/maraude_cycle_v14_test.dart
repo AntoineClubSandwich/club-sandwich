@@ -444,7 +444,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Prochaines maraudes'), findsOneWidget);
+    expect(find.textContaining('Ma prochaine collecte'), findsOneWidget);
     expect(find.text('Artiste future'), findsOneWidget);
     expect(find.text('Artiste completed'), findsNothing);
     expect(find.text('Artiste future-completed'), findsNothing);
@@ -490,12 +490,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Maraudes ouvertes'), findsOneWidget);
-    expect(find.text('Artiste open'), findsOneWidget);
-    expect(find.text('Je me propose'), findsOneWidget);
-    expect(find.text('Prochaine mission'), findsOneWidget);
+    expect(find.textContaining('Mes dispos de'), findsOneWidget);
+    expect(find.textContaining('Artiste open'), findsOneWidget);
+    expect(find.text('Dispo'), findsOneWidget);
+    expect(find.textContaining('Prochaine mission'), findsOneWidget);
     expect(find.text('Disponibilités en attente'), findsOneWidget);
-    expect(find.text('Rôle : Chargé.e de logistique'), findsOneWidget);
+    expect(
+      find.textContaining('Rôle : Chargé.e de logistique'),
+      findsOneWidget,
+    );
     expect(find.text('VOLONTAIRES À EXAMINER'), findsNothing);
   });
 
@@ -529,14 +532,18 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Pas dispo'), findsOneWidget);
+    expect(find.text('Pas dispo'), findsNWidgets(2));
     expect(find.text('Annuler mon indisponibilité'), findsOneWidget);
-    expect(find.text('Je ne suis pas disponible'), findsOneWidget);
-    expect(find.text('Je me propose'), findsNWidgets(2));
-    expect(find.text('1 maraude ouverte au volontariat.'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('card-set-unavailable-open')),
+      findsOneWidget,
+    );
+    expect(find.text('Je me propose'), findsOneWidget);
+    expect(find.text('Dispo'), findsOneWidget);
+    expect(find.byKey(const ValueKey('availability-open')), findsOneWidget);
     // La maraude déclinée passe après celle encore à pourvoir.
     expect(
-      tester.getTopLeft(find.text('Artiste open')).dy,
+      tester.getTopLeft(find.textContaining('Artiste open')).dy,
       lessThan(tester.getTopLeft(find.text('Artiste declined')).dy),
     );
   });
@@ -576,8 +583,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Je ne suis pas disponible'));
-    await tester.tap(find.text('Je ne suis pas disponible'));
+    await tester.ensureVisible(find.text('Pas dispo'));
+    await tester.tap(find.text('Pas dispo'));
     await tester.pumpAndSettle();
 
     expect(repository.unavailableConcertIds, {'open'});
@@ -628,9 +635,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Participation à confirmer'), findsOneWidget);
+      expect(find.textContaining('Participation à confirmer'), findsOneWidget);
       expect(find.text('Confirmer ma participation'), findsOneWidget);
-      expect(find.text('Prochaine mission'), findsNothing);
+      expect(find.textContaining('Prochaine mission'), findsNothing);
       expect(find.text('Invitation attribuée'), findsOneWidget);
       expect(
         find.text('Voir les informations de l’invitation'),

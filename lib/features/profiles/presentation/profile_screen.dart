@@ -30,6 +30,7 @@ import 'package:club_sandwich/shared/widgets/document_template_download_link.dar
 import 'package:club_sandwich/shared/widgets/inline_document_preview.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class ProfileScreen extends ConsumerWidget {
@@ -65,6 +66,25 @@ class ProfileScreen extends ConsumerWidget {
                     ),
                   ),
                 const SizedBox(height: DsSpacing.lg),
+                if (userContext != null &&
+                    userContext.role != AppUserRole.admin &&
+                    MediaQuery.sizeOf(context).width < 840)
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: () => context.go('/invitations'),
+                        icon: const Icon(Icons.confirmation_number_outlined),
+                        label: const Text('Invitations'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => context.go('/encounters-map'),
+                        icon: const Icon(Icons.map_outlined),
+                        label: const Text('Carte des rencontres'),
+                      ),
+                    ],
+                  ),
                 profile.when(
                   loading: () =>
                       const AppLoadingState(label: 'Chargement du profil'),

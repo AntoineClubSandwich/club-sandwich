@@ -11,9 +11,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// "Je me propose" / "Je ne suis pas disponible" choice as the maraude's
 /// detail screen, without having to open it first.
 class MaraudeAnswerActions extends ConsumerStatefulWidget {
-  const MaraudeAnswerActions({required this.maraude, super.key});
+  const MaraudeAnswerActions({
+    required this.maraude,
+    this.compact = false,
+    super.key,
+  });
 
   final MaraudeOverview maraude;
+  final bool compact;
 
   @override
   ConsumerState<MaraudeAnswerActions> createState() =>
@@ -33,7 +38,7 @@ class _MaraudeAnswerActionsState extends ConsumerState<MaraudeAnswerActions> {
         FilledButton(
           key: ValueKey('card-apply-${widget.maraude.concertId}'),
           onPressed: _isSubmitting ? null : _apply,
-          child: const Text('Je me propose'),
+          child: Text(widget.compact ? 'Dispo' : 'Je me propose'),
         ),
         if (isUnavailable)
           TextButton(
@@ -45,7 +50,9 @@ class _MaraudeAnswerActionsState extends ConsumerState<MaraudeAnswerActions> {
           OutlinedButton(
             key: ValueKey('card-set-unavailable-${widget.maraude.concertId}'),
             onPressed: _isSubmitting ? null : () => _setUnavailable(true),
-            child: const Text('Je ne suis pas disponible'),
+            child: Text(
+              widget.compact ? 'Pas dispo' : 'Je ne suis pas disponible',
+            ),
           ),
       ],
     );

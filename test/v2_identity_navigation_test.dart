@@ -243,17 +243,25 @@ void main() {
   ) async {
     await _pumpShell(tester, AppUserRole.admin);
 
-    expect(find.text('Tableau de bord'), findsWidgets);
-    expect(find.text('ADMIN'), findsOneWidget);
-    expect(find.text('Maraudes'), findsOneWidget);
-    expect(find.text('Invitations'), findsOneWidget);
-    expect(find.text('Organisations'), findsOneWidget);
-    expect(find.text('Stock'), findsOneWidget);
+    expect(find.text('Aujourd’hui'), findsOneWidget);
+    expect(find.text('Planning'), findsOneWidget);
+    expect(find.text('Bénévoles'), findsOneWidget);
+    expect(find.text('Admin'), findsOneWidget);
+    await tester.tap(find.byTooltip('Gestion'));
+    await tester.pumpAndSettle();
+    for (final label in [
+      'Invitations',
+      'Organisations',
+      'Salles',
+      'Stock',
+      'Carte des rencontres',
+      'Administration',
+      'Mon profil',
+    ]) {
+      expect(find.text(label), findsOneWidget);
+    }
     expect(find.text('Consommables'), findsNothing);
     expect(find.text('Parc matériel'), findsNothing);
-    expect(find.text('Bénévoles'), findsOneWidget);
-    expect(find.text('Carte des rencontres'), findsOneWidget);
-    expect(find.text('Administration'), findsOneWidget);
     expect(find.text('Opérations'), findsNothing);
   });
 

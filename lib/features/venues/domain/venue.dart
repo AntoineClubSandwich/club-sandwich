@@ -55,6 +55,14 @@ class Venue {
     ].where((part) => part.isNotEmpty).join(', ');
   }
 
+  String? get artistEntranceDetails {
+    final parts = [
+      ?formattedArtistEntrance,
+      ?accessInstructions?.trim(),
+    ].where((part) => part.isNotEmpty);
+    return parts.isEmpty ? null : parts.join('\n');
+  }
+
   factory Venue.fromJson(Map<String, dynamic> json) {
     return Venue(
       id: json['id'] as String,

@@ -31,7 +31,8 @@ import 'package:club_sandwich/features/volunteers/domain/concert_volunteer_appli
 import 'package:club_sandwich/features/volunteers/domain/volunteer_document.dart';
 import 'package:club_sandwich/features/invitations/data/invitation_providers.dart';
 import 'package:club_sandwich/features/invitations/domain/invitation_campaign.dart';
-import 'package:club_sandwich/features/volunteers/presentation/volunteer_availability_banner.dart';
+import 'package:club_sandwich/features/concerts/presentation/agenda_widgets.dart';
+import 'package:club_sandwich/features/dashboard/presentation/volunteer_agenda.dart';
 import 'package:club_sandwich/shared/utils/error_messages.dart';
 import 'package:club_sandwich/shared/widgets/app_state_panel.dart';
 import 'package:club_sandwich/shared/widgets/inline_document_preview.dart';
@@ -46,7 +47,6 @@ class DashboardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final overview = ref.watch(maraudeOverviewProvider);
     final contextRole = ref.watch(currentUserContextProvider).value?.role;
-    final firstName = ref.watch(currentProfileProvider).value?.firstName;
     final invitationCampaigns = ref.watch(invitationCampaignsProvider);
     final invitations =
         invitationCampaigns.value ?? const <InvitationCampaign>[];
@@ -74,7 +74,6 @@ class DashboardScreen extends ConsumerWidget {
                 (items.any((item) => item.isAdmin)
                     ? AppUserRole.admin
                     : AppUserRole.volunteer),
-            firstName: firstName,
             invitations: invitations,
             invitationsUnavailable: invitationCampaigns.hasError,
             onRetryInvitations: () =>
@@ -92,7 +91,6 @@ class _DashboardContent extends StatelessWidget {
   const _DashboardContent({
     required this.items,
     required this.role,
-    required this.firstName,
     required this.invitations,
     required this.invitationsUnavailable,
     required this.onRetryInvitations,
@@ -102,7 +100,6 @@ class _DashboardContent extends StatelessWidget {
 
   final List<MaraudeOverview> items;
   final AppUserRole role;
-  final String? firstName;
   final List<InvitationCampaign> invitations;
   final bool invitationsUnavailable;
   final VoidCallback onRetryInvitations;
@@ -114,25 +111,15 @@ class _DashboardContent extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 48),
       children: [
-        if (role != AppUserRole.admin) ...[
-          _FadeIn(
-            child: _RoleDashboardHero(
-              role: role,
-              firstName: firstName,
-              items: items,
-            ),
-          ),
-          if (role == AppUserRole.volunteer)
-            VolunteerAvailabilityBanner(items: items),
-        ],
         if (invitationsUnavailable) ...[
           const SizedBox(height: 16),
           _DashboardWarning(onRetry: onRetryInvitations),
         ],
-        const SizedBox(height: 24),
-        if (items.isEmpty &&
+        if (invitationsUnavailable) const SizedBox(height: 16),
+        if (role == AppUserRole.admin &&
+            items.isEmpty &&
             invitations.isEmpty &&
-            !(role == AppUserRole.admin && hasPendingDocuments))
+            !hasPendingDocuments)
           const _DashboardEmpty()
         else if (role == AppUserRole.admin)
           _AdminDashboard(items: items, invitations: invitations)
@@ -152,127 +139,6 @@ class _DashboardContent extends StatelessWidget {
           ),
         ],
       ],
-    );
-  }
-}
-
-class _RoleDashboardHero extends StatelessWidget {
-  const _RoleDashboardHero({
-    required this.role,
-    required this.firstName,
-    required this.items,
-  });
-
-  final AppUserRole role;
-  final String? firstName;
-  final List<MaraudeOverview> items;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = Theme.of(context).extension<DsTokens>()!;
-    final colors = tokens.colors;
-    final name = firstName?.trim();
-    final greeting = name == null || name.isEmpty ? 'Bonjour' : 'Bonjour $name';
-    final today = _day(DateTime.now());
-    final upcoming = items.where(
-      (item) =>
-          !item.date.isBefore(today) &&
-          item.maraudeStatus != MaraudeStatus.completed &&
-          item.maraudeStatus != MaraudeStatus.cancelled,
-    );
-    final openCount = items
-        .where(
-          (item) =>
-              !item.date.isBefore(today) &&
-              item.isOpenForApplication &&
-              !item.isOwnUnavailable,
-        )
-        .length;
-    final isVolunteer = role == AppUserRole.volunteer;
-    final subtitle = isVolunteer
-        ? openCount == 0
-              ? 'Retrouvez ici vos missions et votre impact.'
-              : '$openCount maraude${openCount > 1 ? 's' : ''} ouverte${openCount > 1 ? 's' : ''} au volontariat.'
-        : upcoming.isEmpty
-        ? 'Aucune maraude à venir pour le moment.'
-        : '${upcoming.length} maraude${upcoming.length > 1 ? 's' : ''} à venir.';
-    final roleLabel = isVolunteer ? 'BÉNÉVOLE' : 'TOURNEUR';
-
-    return Container(
-      padding: const EdgeInsets.all(DsSpacing.xl),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: DsRadius.xlRadius,
-        border: Border.all(color: colors.border),
-        boxShadow: DsShadows.ambient(colors.textPrimary),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final compact = constraints.maxWidth < 560;
-          final identity = Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: colors.primarySelectedBg,
-                  borderRadius: DsRadius.lgRadius,
-                ),
-                child: Icon(
-                  isVolunteer ? DsIcons.heart : DsIcons.building2,
-                  color: colors.primary,
-                ),
-              ),
-              const SizedBox(width: DsSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      greeting.toUpperCase(),
-                      style: DsTypography.h1.copyWith(
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: DsSpacing.xs),
-                    Text(
-                      subtitle,
-                      style: DsTypography.body.copyWith(
-                        color: colors.textSecondary,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          );
-          final badge = DsBadge(
-            label: roleLabel,
-            variant: DsSemanticVariant.primary,
-          );
-          if (compact) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Align(alignment: Alignment.topRight, child: badge),
-                const SizedBox(height: DsSpacing.lg),
-                identity,
-              ],
-            );
-          }
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(child: identity),
-              const SizedBox(width: DsSpacing.xl),
-              badge,
-            ],
-          );
-        },
-      ),
     );
   }
 }
@@ -477,10 +343,39 @@ class _PromoterDashboard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (upcoming.isNotEmpty) ...[
+          AgendaSpotlight(
+            label: 'Ma prochaine collecte · ${agendaDate(upcoming.first.date)}',
+            title: upcoming.first.venueName,
+            subtitle: upcoming.first.artist,
+            detail: meetingTime(upcoming.first.cateringClosesAt) == null
+                ? 'Horaire du rendez-vous à préciser'
+                : 'Rendez-vous à ${meetingTime(upcoming.first.cateringClosesAt)}',
+            action: upcoming.first.maraudeStatus == MaraudeStatus.inProgress
+                ? 'Voir la maraude'
+                : 'Préciser le rendez-vous',
+            onOpen: () => context.push(
+              '/maraudes/${upcoming.first.concertId}${upcoming.first.maraudeStatus == MaraudeStatus.inProgress ? '' : '?rendezvous=1'}',
+            ),
+          ),
+          const SizedBox(height: 16),
+        ] else
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: Text('Aucune collecte à venir.'),
+          ),
         MaraudeListSection(
           title: 'Prochaines maraudes',
-          items: upcoming.take(5).toList(),
+          items: upcoming.skip(1).take(4).toList(),
           actionLabel: 'Voir la maraude',
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            onPressed: () => context.go('/maraudes'),
+            icon: const Icon(Icons.calendar_today_outlined, size: 18),
+            label: const Text('Toutes mes maraudes'),
+          ),
         ),
         _InvitationDashboardSection(
           role: AppUserRole.promoter,
@@ -1716,56 +1611,10 @@ class _VolunteerDashboard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final agenda = VolunteerMaraudeAgenda(items, DateTime.now());
-    final missions = agenda.upcoming
-        .where((item) => item.ownStatus == ConcertVolunteerStatus.selected)
-        .toList();
-    final pending = agenda.upcoming
-        .where((item) => item.ownStatus == ConcertVolunteerStatus.pending)
-        .toList();
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: OutlinedButton.icon(
-            onPressed: () => context.go('/maraudes'),
-            icon: const Icon(DsIcons.calendar),
-            label: const Text('Toutes les maraudes à venir'),
-          ),
-        ),
-        const SizedBox(height: DsSpacing.lg),
-        MaraudeListSection(
-          title: 'Participation à confirmer',
-          items: agenda.toConfirm,
-          actionLabel: 'Confirmer ma participation',
-        ),
-        MaraudeListSection(
-          title: 'Maraudes ouvertes',
-          items: agenda.toAnswer.take(3).toList(),
-          showAnswerActions: true,
-        ),
-        MaraudeListSection(
-          title: 'Prochaine mission',
-          items: missions.take(1).toList(),
-          actionLabel: 'Voir les informations pratiques',
-        ),
-        MaraudeListSection(
-          title: 'Disponibilités en attente',
-          items: pending.take(3).toList(),
-          actionLabel: 'En attente de sélection',
-        ),
-        MaraudeListSection(
-          title: 'Indisponibilités renseignées',
-          items: agenda.upcoming
-              .where(
-                (item) => item.isOpenForApplication && item.isOwnUnavailable,
-              )
-              .take(3)
-              .toList(),
-          showAnswerActions: true,
-        ),
+        VolunteerAgenda(items: items, today: DateTime.now()),
         _InvitationDashboardSection(
           role: AppUserRole.volunteer,
           campaigns: invitations,

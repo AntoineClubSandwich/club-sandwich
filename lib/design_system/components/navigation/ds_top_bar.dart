@@ -12,11 +12,13 @@ class DsTopBar extends StatelessWidget implements PreferredSizeWidget {
   const DsTopBar({
     super.key,
     required this.title,
+    this.titleWidget,
     this.leading,
     this.actions = const [],
   });
 
   final String title;
+  final Widget? titleWidget;
   final Widget? leading;
   final List<Widget> actions;
 
@@ -56,10 +58,14 @@ class DsTopBar extends StatelessWidget implements PreferredSizeWidget {
                 const SizedBox(width: DsSpacing.md),
               ],
               Expanded(
-                child: Text(
-                  title,
-                  style: DsTypography.h3.copyWith(color: colors.textPrimary),
-                ),
+                child:
+                    titleWidget ??
+                    Text(
+                      title,
+                      style: DsTypography.h3.copyWith(
+                        color: colors.textPrimary,
+                      ),
+                    ),
               ),
               for (final action in actions) ...[
                 const SizedBox(width: DsSpacing.md),

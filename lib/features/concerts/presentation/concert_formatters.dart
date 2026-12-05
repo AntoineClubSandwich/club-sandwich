@@ -1,19 +1,44 @@
-String formatLongFrenchDate(DateTime date) {
-  const months = [
-    'janvier',
-    'février',
-    'mars',
-    'avril',
-    'mai',
-    'juin',
-    'juillet',
-    'août',
-    'septembre',
-    'octobre',
-    'novembre',
-    'décembre',
-  ];
-  return '${date.day} ${months[date.month - 1]} ${date.year}';
+const _months = [
+  'janvier',
+  'février',
+  'mars',
+  'avril',
+  'mai',
+  'juin',
+  'juillet',
+  'août',
+  'septembre',
+  'octobre',
+  'novembre',
+  'décembre',
+];
+const _weekdays = [
+  'Lundi',
+  'Mardi',
+  'Mercredi',
+  'Jeudi',
+  'Vendredi',
+  'Samedi',
+  'Dimanche',
+];
+
+String frenchMonth(DateTime date) => _months[date.month - 1];
+
+String frenchWeekday(DateTime date) => _weekdays[date.weekday - 1];
+
+String agendaDate(DateTime date) =>
+    '${frenchWeekday(date)} ${date.day} ${frenchMonth(date)}';
+
+String formatLongFrenchDate(DateTime date) =>
+    '${date.day} ${frenchMonth(date)} ${date.year}';
+
+String? meetingTime(String? cateringClosesAt) {
+  if (cateringClosesAt == null) return null;
+  final arrival = recommendedArrivalFromDatabase(cateringClosesAt);
+  final time = arrival.replaceFirst(':', ' h ');
+  return arrival.compareTo(formatDatabaseTime(cateringClosesAt)) > 0
+      ? '$time la veille'
+      : time;
 }
 
 String formatDatabaseTime(String value) {

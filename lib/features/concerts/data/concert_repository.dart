@@ -86,6 +86,23 @@ class ConcertRepository {
     return Concert.fromJson(row);
   }
 
+  Future<bool> updateCateringClose(
+    String concertId,
+    String? time, {
+    required String? previous,
+  }) async {
+    var query = _client
+        .from('concerts')
+        .update({'catering_closes_at': time})
+        .eq('id', concertId)
+        .inFilter('maraude_status', ['draft', 'open', 'team_ready']);
+    query = previous == null
+        ? query.isFilter('catering_closes_at', null)
+        : query.eq('catering_closes_at', previous);
+    final updated = await query.select('id').maybeSingle();
+    return updated != null;
+  }
+
   Future<void> deleteConcert(String concertId) async {
     await _client.rpc<void>(
       'delete_concert',

@@ -4,6 +4,8 @@ import 'package:club_sandwich/features/auth/application/auth_providers.dart';
 import 'package:club_sandwich/features/auth/domain/user_account.dart';
 import 'package:club_sandwich/features/concerts/data/concert_providers.dart';
 import 'package:club_sandwich/features/concerts/domain/concert.dart';
+import 'package:club_sandwich/features/concerts/presentation/concert_formatters.dart';
+import 'package:club_sandwich/features/concerts/presentation/agenda_widgets.dart';
 import 'package:club_sandwich/features/profiles/data/profile_providers.dart';
 import 'package:club_sandwich/features/volunteers/data/concert_volunteer_providers.dart';
 import 'package:club_sandwich/features/volunteers/domain/volunteer_reminder.dart';
@@ -101,9 +103,12 @@ class VolunteerReminderMaraudePicker extends ConsumerWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     subtitle: Text(
-                      MaterialLocalizations.of(
-                        context,
-                      ).formatShortDate(concert.date),
+                      [
+                        agendaDate(concert.date),
+                        ?concert.venueName,
+                      ].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                     value: selectedIds.contains(concert.id),
                     onChanged: (checked) {
@@ -130,23 +135,41 @@ class VolunteerReminderMaraudePicker extends ConsumerWidget {
   }
 }
 
-class VolunteerReminderDialog extends ConsumerStatefulWidget {
+class VolunteerReminderDialog extends StatelessWidget {
   const VolunteerReminderDialog({
     required this.volunteer,
     this.initialMaraudes = const [],
     super.key,
   });
-
   final ManagedUser volunteer;
   final List<Concert> initialMaraudes;
 
   @override
-  ConsumerState<VolunteerReminderDialog> createState() =>
-      _VolunteerReminderDialogState();
+  Widget build(BuildContext context) => VolunteerReminderEditor(
+    volunteer: volunteer,
+    initialMaraudes: initialMaraudes,
+    inDialog: true,
+  );
 }
 
-class _VolunteerReminderDialogState
-    extends ConsumerState<VolunteerReminderDialog> {
+class VolunteerReminderEditor extends ConsumerStatefulWidget {
+  const VolunteerReminderEditor({
+    required this.volunteer,
+    this.initialMaraudes = const [],
+    this.inDialog = false,
+    super.key,
+  });
+  final ManagedUser volunteer;
+  final List<Concert> initialMaraudes;
+  final bool inDialog;
+
+  @override
+  ConsumerState<VolunteerReminderEditor> createState() =>
+      _VolunteerReminderEditorState();
+}
+
+class _VolunteerReminderEditorState
+    extends ConsumerState<VolunteerReminderEditor> {
   late List<Concert> _maraudes = widget.initialMaraudes;
   String? _feedback;
 
@@ -177,7 +200,7 @@ class _VolunteerReminderDialogState
     final message =
         loading || failed.isNotEmpty || upcoming.hasError || reminders.isEmpty
         ? null
-        : _message(context, reminders);
+        : _message(reminders);
     final phone = message == null
         ? null
         : ref.watch(volunteerReminderPhoneProvider(volunteer.profileId));
@@ -185,72 +208,91 @@ class _VolunteerReminderDialogState
         ? null
         : volunteerWhatsAppLink(phone?.asData?.value, message);
 
-    return AlertDialog(
-      title: Text('Relancer ${volunteer.displayName}'),
-      content: SizedBox(
-        width: 460,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (loading)
-                const AppLoadingState(label: 'Vérification des réponses')
-              else if (upcoming.hasError || failed.isNotEmpty)
-                AppErrorState(
-                  message: 'Impossible de vérifier les réponses.',
-                  onRetry: () {
-                    if (upcoming.hasError) ref.invalidate(concertsProvider);
-                    for (final entry in failed) {
-                      ref.invalidate(
-                        concertVolunteerSectionProvider(entry.key.id),
-                      );
-                    }
-                  },
-                )
-              else
-                VolunteerReminderMaraudePicker(
-                  eligibleMaraudes: eligible,
-                  selected: reminders,
-                  onChanged: (value) => setState(() {
-                    _maraudes = value;
-                    _feedback = null;
-                  }),
-                ),
-              if (message != null) ...[
-                const SizedBox(height: DsSpacing.md),
-                SelectableText(message),
-                if (phone?.hasError == true)
-                  const Text('Impossible de charger le numéro de téléphone.')
-                else if (phone?.hasValue == true && whatsApp == null)
-                  const Text('Aucun numéro utilisable pour WhatsApp.'),
-              ],
-              if (_feedback != null) ...[
-                const SizedBox(height: DsSpacing.sm),
-                Semantics(liveRegion: true, child: Text(_feedback!)),
-              ],
-            ],
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (loading)
+          const AppLoadingState(label: 'Vérification des réponses')
+        else if (upcoming.hasError || failed.isNotEmpty)
+          AppErrorState(
+            message: 'Impossible de vérifier les réponses.',
+            onRetry: () {
+              if (upcoming.hasError) ref.invalidate(concertsProvider);
+              for (final entry in failed) {
+                ref.invalidate(concertVolunteerSectionProvider(entry.key.id));
+              }
+            },
+          )
+        else
+          VolunteerReminderMaraudePicker(
+            eligibleMaraudes: eligible,
+            selected: reminders,
+            onChanged: (value) => setState(() {
+              _maraudes = value;
+              _feedback = null;
+            }),
           ),
-        ),
+        if (message != null) ...[
+          const SizedBox(height: DsSpacing.md),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: agendaTint,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: SelectableText(message),
+            ),
+          ),
+          if (phone?.hasError == true)
+            const Text('Impossible de charger le numéro de téléphone.')
+          else if (phone?.hasValue == true && whatsApp == null)
+            const Text('Aucun numéro utilisable pour WhatsApp.'),
+        ],
+        if (_feedback != null) ...[
+          const SizedBox(height: DsSpacing.sm),
+          Semantics(liveRegion: true, child: Text(_feedback!)),
+        ],
+      ],
+    );
+    final actions = [
+      OutlinedButton(
+        onPressed: message == null ? null : () => _copy(message),
+        child: const Text('Copier le message'),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Fermer'),
+      FilledButton(
+        onPressed: whatsApp == null ? null : () => _openWhatsApp(whatsApp),
+        child: const Text('Ouvrir WhatsApp'),
+      ),
+    ];
+    if (widget.inDialog) {
+      return AlertDialog(
+        title: Text('Relancer ${volunteer.displayName}'),
+        content: SizedBox(
+          width: 460,
+          child: SingleChildScrollView(child: content),
         ),
-        OutlinedButton(
-          onPressed: message == null ? null : () => _copy(message),
-          child: const Text('Copier le message'),
-        ),
-        FilledButton(
-          onPressed: whatsApp == null ? null : () => _openWhatsApp(whatsApp),
-          child: const Text('Ouvrir WhatsApp'),
-        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Fermer'),
+          ),
+          ...actions,
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        content,
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 4, children: actions),
       ],
     );
   }
 
-  String _message(BuildContext context, List<Concert> reminders) {
+  String _message(List<Concert> reminders) {
     final firstName = widget.volunteer.firstName.trim();
     final greeting = firstName.isEmpty ? 'Salut !' : 'Salut $firstName !';
     final question = reminders.length == 1
@@ -258,12 +300,15 @@ class _VolunteerReminderDialogState
         : 'Pour quelles maraudes serais-tu dispo parmi celles-ci ?';
     final list = reminders
         .map((maraude) {
-          final date = MaterialLocalizations.of(
-            context,
-          ).formatFullDate(maraude.date);
+          final date = agendaDate(maraude.date);
+          final placeAndTime = [
+            maraude.artist,
+            ?maraude.venueName,
+            ?meetingTime(maraude.cateringClosesAt),
+          ].join(' · ');
           final url =
               '${authRedirectUrl()}#/maraudes/${Uri.encodeComponent(maraude.id)}';
-          return '• $date – ${maraude.artist}\n$url';
+          return '• $date – $placeAndTime\n$url';
         })
         .join('\n\n');
     return '$greeting\n\n$question\n\n$list\n\n'

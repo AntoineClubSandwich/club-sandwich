@@ -181,6 +181,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) {
               final child = ConcertDetailScreen(
                 concertId: state.pathParameters['concertId']!,
+                editMeeting: state.uri.queryParameters['rendezvous'] == '1',
               );
               if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) {
                 return NoTransitionPage(key: state.pageKey, child: child);

@@ -17,6 +17,8 @@ import 'package:club_sandwich/design_system/widgets/club_sandwich_mascot.dart';
 import 'package:club_sandwich/features/auth/application/auth_providers.dart';
 import 'package:club_sandwich/features/auth/domain/user_account.dart';
 import 'package:club_sandwich/features/concerts/data/concert_providers.dart';
+import 'package:club_sandwich/features/concerts/presentation/agenda_widgets.dart';
+import 'package:club_sandwich/features/concerts/presentation/concert_formatters.dart';
 import 'package:club_sandwich/features/organizations/data/organization_providers.dart';
 import 'package:club_sandwich/features/invitations/data/invitation_providers.dart';
 import 'package:club_sandwich/features/notifications/data/workflow_notification_providers.dart';
@@ -93,6 +95,28 @@ class AppShell extends ConsumerWidget {
         child: Scaffold(
           appBar: DsTopBar(
             title: destinations[selectedIndex].label,
+            titleWidget: role == AppUserRole.admin
+                ? null
+                : LayoutBuilder(
+                    builder: (context, box) => Row(
+                      children: [
+                        const Flexible(flex: 5, child: _BrandWordmark()),
+                        if (box.maxWidth >= 206) ...[
+                          const SizedBox(width: 6),
+                          Flexible(
+                            flex: 7,
+                            child: Text(
+                              agendaDate(DateTime.now()),
+                              textAlign: TextAlign.end,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: DsTypography.meta,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
             leading: Builder(
               builder: (context) => IconButton(
                 icon: Icon(DsIcons.menu),
@@ -189,6 +213,64 @@ class AppShell extends ConsumerWidget {
               },
             ),
           ),
+          bottomNavigationBar: role == AppUserRole.admin
+              ? null
+              : NavigationBar(
+                  height: 66,
+                  backgroundColor: Colors.white,
+                  indicatorColor: agendaTint,
+                  selectedIndex: location.startsWith('/dashboard')
+                      ? 0
+                      : location.startsWith('/maraudes')
+                      ? 1
+                      : 2,
+                  onDestinationSelected: (index) => context.go(
+                    ['/dashboard', '/maraudes', '/profile'][index],
+                  ),
+                  destinations: [
+                    const NavigationDestination(
+                      icon: Icon(Icons.wb_sunny_outlined),
+                      selectedIcon: Icon(
+                        Icons.wb_sunny_outlined,
+                        color: agendaIndigo,
+                      ),
+                      label: 'Aujourd’hui',
+                    ),
+                    const NavigationDestination(
+                      icon: Icon(Icons.calendar_today_outlined),
+                      selectedIcon: Icon(
+                        Icons.calendar_today_outlined,
+                        color: agendaIndigo,
+                      ),
+                      label: 'Maraudes',
+                    ),
+                    NavigationDestination(
+                      icon: const Icon(Icons.account_circle_outlined),
+                      selectedIcon: const Icon(
+                        Icons.account_circle,
+                        color: agendaIndigo,
+                      ),
+                      label: role == AppUserRole.promoter
+                          ? 'Mon compte'
+                          : 'Mon espace',
+                    ),
+                  ],
+                ),
+          body: child,
+        ),
+      );
+    }
+
+    if (role == AppUserRole.admin) {
+      return Theme(
+        data: DsTheme.light,
+        child: Scaffold(
+          appBar: _AdminTopBar(
+            destinations: destinations,
+            selectedIndex: selectedIndex,
+            onSelected: (index) => _navigate(context, destinations, index),
+            accountPanel: accountPanel,
+          ),
           body: child,
         ),
       );
@@ -210,6 +292,162 @@ class AppShell extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _BrandWordmark extends StatelessWidget {
+  const _BrandWordmark();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Club Sandwich',
+      excludeSemantics: true,
+      child: const FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClubSandwichMascot(size: 36),
+            SizedBox(width: 6),
+            Text(
+              'club\nsandwich',
+              style: TextStyle(
+                fontFamily: 'Archivo',
+                fontWeight: FontWeight.w900,
+                fontSize: 19,
+                height: .87,
+                letterSpacing: -.8,
+                color: Color(0xFF19203A),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AdminTopBar extends ConsumerWidget implements PreferredSizeWidget {
+  const _AdminTopBar({
+    required this.destinations,
+    required this.selectedIndex,
+    required this.onSelected,
+    required this.accountPanel,
+  });
+  final List<_AppDestination> destinations;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+  final Widget accountPanel;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(72);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    const tabs = {
+      '/dashboard': 'Aujourd’hui',
+      '/maraudes': 'Planning',
+      '/volunteers': 'Bénévoles',
+    };
+    final name = ref.watch(currentProfileProvider).value?.firstName;
+    final path = destinations[selectedIndex].path;
+    Widget tab(String text, bool active, VoidCallback onTap) {
+      return TextButton(
+        style: TextButton.styleFrom(
+          foregroundColor: active ? agendaIndigo : const Color(0xFF50596A),
+          backgroundColor: active ? agendaTint : null,
+        ),
+        onPressed: onTap,
+        child: Text(text),
+      );
+    }
+
+    return AppBar(
+      automaticallyImplyLeading: false,
+      toolbarHeight: 72,
+      backgroundColor: Colors.white,
+      titleSpacing: 20,
+      title: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            const _BrandWordmark(),
+            const SizedBox(width: 24),
+            for (final entry in tabs.entries) ...[
+              tab(
+                entry.value,
+                entry.key == path,
+                () => onSelected(
+                  destinations.indexWhere((d) => d.path == entry.key),
+                ),
+              ),
+              const SizedBox(width: 4),
+            ],
+            PopupMenuButton<int>(
+              tooltip: 'Gestion',
+              onSelected: onSelected,
+              itemBuilder: (context) => [
+                for (final (i, d) in destinations.indexed)
+                  if (!tabs.containsKey(d.path))
+                    CheckedPopupMenuItem(
+                      value: i,
+                      checked: i == selectedIndex,
+                      child: Text(d.label),
+                    ),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      tabs.containsKey(path)
+                          ? 'Gestion'
+                          : destinations[selectedIndex].label,
+                      style: DsTypography.label.copyWith(
+                        color: tabs.containsKey(path) ? null : agendaIndigo,
+                      ),
+                    ),
+                    const Icon(Icons.expand_more, size: 18),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        if (Environment.isPreproduction)
+          const AppEnvironmentBadge(environment: AppEnvironment.preprod),
+        const WorkflowNotificationsButton(),
+        TextButton.icon(
+          icon: const Icon(Icons.account_circle_outlined),
+          label: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 120),
+            child: Text(
+              name?.isNotEmpty == true ? name! : 'Admin',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          onPressed: () => showDialog<void>(
+            context: context,
+            builder: (context) => AlertDialog(
+              content: SizedBox(width: 260, child: accountPanel),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Fermer'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+      ],
     );
   }
 }

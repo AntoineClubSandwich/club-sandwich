@@ -20,6 +20,7 @@ import 'package:club_sandwich/features/auth/domain/user_account.dart';
 import 'package:club_sandwich/features/concerts/data/concert_providers.dart';
 import 'package:club_sandwich/features/concerts/domain/concert.dart';
 import 'package:club_sandwich/features/concerts/presentation/concert_form.dart';
+import 'package:club_sandwich/features/concerts/presentation/admin_planning.dart';
 import 'package:club_sandwich/features/concerts/presentation/concert_formatters.dart';
 import 'package:club_sandwich/features/concerts/presentation/maraude_calendar.dart';
 import 'package:club_sandwich/features/organizations/data/organization_providers.dart';
@@ -75,6 +76,9 @@ class _ConcertsScreenState extends ConsumerState<ConcertsScreen> {
             )
             .toList(growable: false);
 
+    final desktopPlanning =
+        currentRole == AppUserRole.admin &&
+        MediaQuery.sizeOf(context).width >= 840;
     return Theme(
       data: DsTheme.light,
       child: Scaffold(
@@ -82,11 +86,20 @@ class _ConcertsScreenState extends ConsumerState<ConcertsScreen> {
         body: Column(
           children: [
             MaraudeViewToolbar(
-              title: 'Maraudes',
+              title: currentRole == AppUserRole.admin
+                  ? 'Planning des maraudes'
+                  : 'Mes maraudes',
               viewMode: viewMode,
               onViewChanged: (mode) =>
                   ref.read(concertViewModeProvider.notifier).select(mode),
               selectorKey: const ValueKey('concert-view-selector'),
+              action: desktopPlanning && asyncConcerts.value?.isNotEmpty == true
+                  ? FilledButton.icon(
+                      onPressed: () => _createConcert(context),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Nouvelle maraude'),
+                    )
+                  : null,
             ),
             Expanded(
               child: asyncConcerts.when(
@@ -111,54 +124,53 @@ class _ConcertsScreenState extends ConsumerState<ConcertsScreen> {
                     child: CustomScrollView(
                       physics: const AlwaysScrollableScrollPhysics(),
                       slivers: [
-                        if (items.isNotEmpty)
-                          SliverPadding(
-                            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                            sliver: SliverToBoxAdapter(
-                              child: Align(
-                                alignment: AlignmentDirectional.centerStart,
-                                child: SegmentedButton<bool>(
-                                  segments: const [
-                                    ButtonSegment(
-                                      value: false,
-                                      label: Text('À venir'),
-                                    ),
-                                    ButtonSegment(
-                                      value: true,
-                                      label: Text('Historique'),
-                                    ),
-                                  ],
-                                  selected: {_showArchives},
-                                  onSelectionChanged: (value) => setState(
-                                    () => _showArchives = value.single,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
                         SliverPadding(
                           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                           sliver: SliverToBoxAdapter(
-                            child: _ConcertFilters(
-                              artistController: _artistFilterController,
-                              venueController: _venueFilterController,
-                              promoterController: _promoterFilterController,
-                              organizations: promoterOrganizations,
-                              selectedOrganizationIds: _selectedOrganizationIds,
-                              concertStatus: _concertStatusFilter,
-                              maraudeStatus: _maraudeStatusFilter,
-                              cateringFilter: _cateringFilter,
-                              onTextChanged: (_) => setState(() {}),
-                              onOrganizationsChanged: (value) => setState(
-                                () => _selectedOrganizationIds = value,
+                            child: _PlanningFilters(
+                              wide: desktopPlanning,
+                              period: items.isEmpty
+                                  ? null
+                                  : SegmentedButton<bool>(
+                                      segments: const [
+                                        ButtonSegment(
+                                          value: false,
+                                          label: Text('À venir'),
+                                        ),
+                                        ButtonSegment(
+                                          value: true,
+                                          label: Text('Historique'),
+                                        ),
+                                      ],
+                                      selected: {_showArchives},
+                                      onSelectionChanged: (value) => setState(
+                                        () => _showArchives = value.single,
+                                      ),
+                                    ),
+                              filters: _ConcertFilters(
+                                artistController: _artistFilterController,
+                                venueController: _venueFilterController,
+                                promoterController: _promoterFilterController,
+                                organizations: promoterOrganizations,
+                                selectedOrganizationIds:
+                                    _selectedOrganizationIds,
+                                concertStatus: _concertStatusFilter,
+                                maraudeStatus: _maraudeStatusFilter,
+                                cateringFilter: _cateringFilter,
+                                onTextChanged: (_) => setState(() {}),
+                                onOrganizationsChanged: (value) => setState(
+                                  () => _selectedOrganizationIds = value,
+                                ),
+                                onConcertStatusChanged: (value) => setState(
+                                  () => _concertStatusFilter = value,
+                                ),
+                                onMaraudeStatusChanged: (value) => setState(
+                                  () => _maraudeStatusFilter = value,
+                                ),
+                                onCateringChanged: (value) =>
+                                    setState(() => _cateringFilter = value),
+                                onClear: _clearFilters,
                               ),
-                              onConcertStatusChanged: (value) =>
-                                  setState(() => _concertStatusFilter = value),
-                              onMaraudeStatusChanged: (value) =>
-                                  setState(() => _maraudeStatusFilter = value),
-                              onCateringChanged: (value) =>
-                                  setState(() => _cateringFilter = value),
-                              onClear: _clearFilters,
                             ),
                           ),
                         ),
@@ -179,6 +191,20 @@ class _ConcertsScreenState extends ConsumerState<ConcertsScreen> {
                                         ? 'Aucune maraude archivée.'
                                         : 'Aucune maraude à venir.')
                                   : null,
+                            ),
+                          )
+                        else if (viewMode == ConcertViewMode.list &&
+                            currentRole == AppUserRole.admin)
+                          AdminPlanning(
+                            concerts: _sortForDashboard(
+                              filtered,
+                              newestFirst: _showArchives,
+                            ),
+                            archived: _showArchives,
+                            menu: (concert, onRemind) => _ConcertMenu(
+                              concert: concert,
+                              role: AppUserRole.admin,
+                              onRemind: onRemind,
                             ),
                           )
                         else if (viewMode == ConcertViewMode.list)
@@ -213,7 +239,8 @@ class _ConcertsScreenState extends ConsumerState<ConcertsScreen> {
             ),
           ],
         ),
-        floatingActionButton: asyncConcerts.value?.isNotEmpty == true
+        floatingActionButton:
+            !desktopPlanning && asyncConcerts.value?.isNotEmpty == true
             ? FloatingActionButton.extended(
                 onPressed: () => _createConcert(context),
                 icon: const Icon(Icons.add),
@@ -341,6 +368,41 @@ class _ConcertsScreenState extends ConsumerState<ConcertsScreen> {
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(const SnackBar(content: Text('Maraude créée.')));
+  }
+}
+
+class _PlanningFilters extends StatelessWidget {
+  const _PlanningFilters({
+    required this.wide,
+    required this.period,
+    required this.filters,
+  });
+  final bool wide;
+  final Widget? period;
+  final Widget filters;
+
+  @override
+  Widget build(BuildContext context) {
+    final selector = period;
+    if (selector == null) return filters;
+    if (wide) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          selector,
+          const SizedBox(width: 16),
+          Expanded(child: filters),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(alignment: Alignment.centerLeft, child: selector),
+        const SizedBox(height: 12),
+        filters,
+      ],
+    );
   }
 }
 
@@ -699,44 +761,7 @@ class _ConcertCard extends ConsumerWidget {
                         ),
                         if (role == AppUserRole.admin ||
                             role == AppUserRole.promoter)
-                          PopupMenuButton<_ConcertAction>(
-                            tooltip: 'Actions',
-                            icon: Icon(
-                              Icons.more_vert,
-                              color: colors.textSecondary,
-                            ),
-                            onSelected: (action) {
-                              switch (action) {
-                                case _ConcertAction.edit:
-                                  _edit(context, ref);
-                                case _ConcertAction.delete:
-                                  deleteConcertWithConfirmation(
-                                    context,
-                                    ref,
-                                    concert,
-                                  );
-                              }
-                            },
-                            itemBuilder: (context) => [
-                              const PopupMenuItem(
-                                value: _ConcertAction.edit,
-                                child: ListTile(
-                                  leading: Icon(Icons.edit_outlined),
-                                  title: Text('Modifier'),
-                                  contentPadding: EdgeInsets.zero,
-                                ),
-                              ),
-                              if (role == AppUserRole.admin)
-                                const PopupMenuItem(
-                                  value: _ConcertAction.delete,
-                                  child: ListTile(
-                                    leading: Icon(Icons.delete_outline),
-                                    title: Text('Supprimer'),
-                                    contentPadding: EdgeInsets.zero,
-                                  ),
-                                ),
-                            ],
-                          ),
+                          _ConcertMenu(concert: concert, role: role!),
                       ],
                     ),
                     const SizedBox(height: DsSpacing.sm),
@@ -816,6 +841,58 @@ class _ConcertCard extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _ConcertMenu extends ConsumerWidget {
+  const _ConcertMenu({
+    required this.concert,
+    required this.role,
+    this.onRemind,
+  });
+  final VoidCallback? onRemind;
+  final Concert concert;
+  final AppUserRole role;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) =>
+      PopupMenuButton<_ConcertAction>(
+        tooltip: 'Actions',
+        icon: const Icon(Icons.more_vert),
+        onSelected: (action) {
+          switch (action) {
+            case _ConcertAction.remind:
+              onRemind?.call();
+            case _ConcertAction.edit:
+              _edit(context, ref);
+            case _ConcertAction.delete:
+              deleteConcertWithConfirmation(context, ref, concert);
+          }
+        },
+        itemBuilder: (context) => [
+          if (onRemind != null)
+            const PopupMenuItem(
+              value: _ConcertAction.remind,
+              child: Text('Relancer les bénévoles'),
+            ),
+          const PopupMenuItem(
+            value: _ConcertAction.edit,
+            child: ListTile(
+              leading: Icon(Icons.edit_outlined),
+              title: Text('Modifier'),
+              contentPadding: EdgeInsets.zero,
+            ),
+          ),
+          if (role == AppUserRole.admin)
+            const PopupMenuItem(
+              value: _ConcertAction.delete,
+              child: ListTile(
+                leading: Icon(Icons.delete_outline),
+                title: Text('Supprimer'),
+                contentPadding: EdgeInsets.zero,
+              ),
+            ),
+        ],
+      );
 
   Future<void> _edit(BuildContext context, WidgetRef ref) async {
     final updated = await showDialog<bool>(
@@ -1033,7 +1110,7 @@ class _Metadata extends StatelessWidget {
   }
 }
 
-enum _ConcertAction { edit, delete }
+enum _ConcertAction { edit, delete, remind }
 
 MaraudeCalendarItem _concertCalendarItem(Concert concert) {
   final (label, tone) = _concertCalendarStatus(concert);

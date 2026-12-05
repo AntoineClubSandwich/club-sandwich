@@ -12,6 +12,8 @@ import 'package:club_sandwich/features/concerts/domain/concert.dart';
 import 'package:club_sandwich/features/concerts/domain/maraude_message.dart';
 import 'package:club_sandwich/features/concerts/domain/maraude_report.dart';
 import 'package:club_sandwich/features/concerts/presentation/concert_form.dart';
+import 'package:club_sandwich/features/concerts/presentation/agenda_widgets.dart';
+import 'package:club_sandwich/features/concerts/presentation/meeting_screen.dart';
 import 'package:club_sandwich/features/concerts/presentation/concert_formatters.dart';
 import 'package:club_sandwich/features/concerts/presentation/maraude_report_providers.dart';
 import 'package:club_sandwich/features/concerts/presentation/maraude_operational_report_card.dart';
@@ -32,9 +34,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:go_router/go_router.dart';
 
 class ConcertDetailScreen extends ConsumerWidget {
-  const ConcertDetailScreen({required this.concertId, super.key});
+  const ConcertDetailScreen({
+    required this.concertId,
+    this.editMeeting = false,
+    super.key,
+  });
 
   final String concertId;
+  final bool editMeeting;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -49,7 +56,11 @@ class ConcertDetailScreen extends ConsumerWidget {
         ),
         data: (value) {
           if (value == null) return const _ConcertNotFound();
-          return _ConcertDetails(concert: value);
+          return _ConcertDetails(
+            key: ValueKey(value.id),
+            concert: value,
+            editMeeting: editMeeting,
+          );
         },
       ),
     );
@@ -71,7 +82,13 @@ enum _MaraudeWorkspace {
 }
 
 class _ConcertDetails extends ConsumerStatefulWidget {
-  const _ConcertDetails({required this.concert});
+  const _ConcertDetails({
+    required this.concert,
+    required this.editMeeting,
+    super.key,
+  });
+
+  final bool editMeeting;
 
   final Concert concert;
 
@@ -145,6 +162,18 @@ class _ConcertDetailsState extends ConsumerState<_ConcertDetails> {
     } else {
       attendanceValidated = true;
     }
+    final activeMeeting =
+        !concert.date.isBefore(DateUtils.dateOnly(DateTime.now())) &&
+        (concert.maraudeStatus == MaraudeStatus.draft ||
+            concert.maraudeStatus == MaraudeStatus.open ||
+            concert.maraudeStatus == MaraudeStatus.teamReady);
+    final canEditMeeting =
+        activeMeeting &&
+        canManageConcert &&
+        volunteerData?.activeRole == AppUserRole.promoter;
+    if (widget.editMeeting && canEditMeeting) {
+      return MeetingScreen(key: ValueKey(concert.id), concert: concert);
+    }
     final workspaces = <_MaraudeWorkspace>[
       _MaraudeWorkspace.summary,
       _MaraudeWorkspace.team,
@@ -162,6 +191,16 @@ class _ConcertDetailsState extends ConsumerState<_ConcertDetails> {
         ? _selectedWorkspace
         : _MaraudeWorkspace.summary;
 
+    final showPersonalAnswer =
+        isVolunteer &&
+        activeMeeting &&
+        selectedWorkspace == _MaraudeWorkspace.summary &&
+        (ownApplication == null
+            ? volunteerData!.canApply &&
+                  concert.maraudeStatus != MaraudeStatus.draft
+            : ownApplication.status != ConcertVolunteerStatus.selected ||
+                  ownApplication.confirmationStatus !=
+                      VolunteerConfirmationStatus.confirmed);
     return LayoutBuilder(
       builder: (context, constraints) {
         final horizontalPadding = constraints.maxWidth < 600 ? 16.0 : 24.0;
@@ -193,25 +232,54 @@ class _ConcertDetailsState extends ConsumerState<_ConcertDetails> {
                         ? () => _delete(context, ref)
                         : null,
                   ),
-                  const SizedBox(height: 20),
-                  _MaraudeProgress(
-                    concert: concert,
-                    ownApplication: ownApplication,
-                    isVolunteer: isVolunteer,
-                    attendanceValidated: attendanceValidated,
-                  ),
-                  const SizedBox(height: 16),
-                  _NextActionCard(
-                    concert: concert,
-                    ownApplication: ownApplication,
-                    isAdmin: canManageMaraude,
-                    isVolunteer: isVolunteer,
-                    attendanceValidated: attendanceValidated,
-                    onOpen: (workspace) =>
-                        setState(() => _selectedWorkspace = workspace),
-                    onOpenMission: (role) =>
-                        showMaraudeRoleMissionSheet(context, role),
-                  ),
+                  if (activeMeeting && (isVolunteer || canEditMeeting)) ...[
+                    const SizedBox(height: 12),
+                    AgendaSpotlight(
+                      label: 'Rendez-vous',
+                      title:
+                          meetingTime(concert.cateringClosesAt) ??
+                          'Horaire à préciser',
+                      subtitle: concert.venueName ?? concert.artist,
+                      detail: canEditMeeting || isSelectedVolunteer
+                          ? concert.venue?.artistEntranceDetails
+                          : null,
+                      action: canEditMeeting ? 'Préciser le rendez-vous' : null,
+                      onOpen: canEditMeeting
+                          ? () => context.push(
+                              '/maraudes/${concert.id}?rendezvous=1',
+                            )
+                          : null,
+                    ),
+                  ],
+                  if (showPersonalAnswer) ...[
+                    const SizedBox(height: 12),
+                    _VolunteersSection(
+                      concertId: concert.id,
+                      maraudeStatus: concert.maraudeStatus,
+                      personalOnly: true,
+                    ),
+                  ],
+                  if (!showPersonalAnswer) ...[
+                    const SizedBox(height: 20),
+                    _MaraudeProgress(
+                      concert: concert,
+                      ownApplication: ownApplication,
+                      isVolunteer: isVolunteer,
+                      attendanceValidated: attendanceValidated,
+                    ),
+                    const SizedBox(height: 16),
+                    _NextActionCard(
+                      concert: concert,
+                      ownApplication: ownApplication,
+                      isAdmin: canManageMaraude,
+                      isVolunteer: isVolunteer,
+                      attendanceValidated: attendanceValidated,
+                      onOpen: (workspace) =>
+                          setState(() => _selectedWorkspace = workspace),
+                      onOpenMission: (role) =>
+                          showMaraudeRoleMissionSheet(context, role),
+                    ),
+                  ],
                   if (isVolunteer &&
                       ownApplication?.confirmationStatus ==
                           VolunteerConfirmationStatus.confirmed &&
@@ -254,7 +322,8 @@ class _ConcertDetailsState extends ConsumerState<_ConcertDetails> {
                           width: sectionWidth,
                           child: _ContactsSection(concert: concert),
                         ),
-                        if (isVolunteer &&
+                        if (!showPersonalAnswer &&
+                            isVolunteer &&
                             ownApplication?.status !=
                                 ConcertVolunteerStatus.selected)
                           SizedBox(
@@ -2550,8 +2619,10 @@ class _VolunteersSection extends ConsumerStatefulWidget {
   const _VolunteersSection({
     required this.concertId,
     required this.maraudeStatus,
+    this.personalOnly = false,
   });
 
+  final bool personalOnly;
   final String concertId;
   final MaraudeStatus maraudeStatus;
 
@@ -2582,7 +2653,7 @@ class _VolunteersSectionState extends ConsumerState<_VolunteersSection> {
     final currentAccount = ref.watch(currentUserContextProvider).value;
 
     return _SectionCard(
-      title: 'Bénévoles',
+      title: widget.personalOnly ? 'Ma disponibilité' : 'Bénévoles',
       icon: Icons.groups_outlined,
       child: section.when(
         loading: () => const AppLoadingState(label: 'Chargement des bénévoles'),
@@ -2615,13 +2686,15 @@ class _VolunteersSectionState extends ConsumerState<_VolunteersSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          _applicationCountLabel(data.counts.applicationCount),
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 4),
-        Text(_selectedCountLabel(data.counts.selectedCount)),
-        const SizedBox(height: 20),
+        if (!widget.personalOnly) ...[
+          Text(
+            _applicationCountLabel(data.counts.applicationCount),
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 4),
+          Text(_selectedCountLabel(data.counts.selectedCount)),
+          const SizedBox(height: 20),
+        ],
         if (data.activeRole == AppUserRole.volunteer) ...[
           if (ownApplication == null &&
               data.canApply &&
@@ -2657,8 +2730,10 @@ class _VolunteersSectionState extends ConsumerState<_VolunteersSection> {
                   ? _reapply
                   : null,
             ),
-          const SizedBox(height: 16),
-          _VolunteerRosterPreview(concertId: widget.concertId),
+          if (!widget.personalOnly) ...[
+            const SizedBox(height: 16),
+            _VolunteerRosterPreview(concertId: widget.concertId),
+          ],
         ],
         if (data.isAdmin && _canEditTeam) ...[
           const Divider(height: 32),
