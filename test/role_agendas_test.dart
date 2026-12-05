@@ -171,6 +171,8 @@ void main() {
             ),
             concertVolunteerSectionProvider.overrideWith(
               (ref, id) async => ConcertVolunteerSectionData(
+                currentUserId: 'hugo',
+                activeRole: AppUserRole.admin,
                 counts: const ConcertVolunteerCounts.empty(),
                 isAdmin: true,
                 applications: const [],
@@ -217,7 +219,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('concert-card-date-3')));
       await tester.pumpAndSettle();
       expect(
-        find.text('Aucun bénévole à relancer pour cette date.'),
+        find.text('Aucune disponibilité à relancer pour cette maraude.'),
         findsOneWidget,
       );
       expect(find.byType(SelectableText), findsNothing);

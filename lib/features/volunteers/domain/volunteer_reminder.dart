@@ -11,6 +11,11 @@ bool volunteerHasNotResponded(
     !section.unavailableVolunteers.any((entry) => entry.userId == userId) &&
     !section.applications.any((entry) => entry.userId == userId);
 
+bool canRemindForConcert(Concert concert, DateTime now) =>
+    !concert.date.isBefore(DateTime(now.year, now.month, now.day)) &&
+    (concert.maraudeStatus == MaraudeStatus.open ||
+        concert.maraudeStatus == MaraudeStatus.teamReady);
+
 Uri? volunteerWhatsAppLink(String? phone, String message) {
   if (phone == null) return null;
   final compact = phone

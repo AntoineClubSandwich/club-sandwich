@@ -38,6 +38,23 @@ final concertVolunteerSectionProvider =
       return repository.fetchSection(concertId);
     });
 
+Future<void> sendVolunteerConfirmationReminder(
+  WidgetRef ref, {
+  required String concertId,
+  required String applicationId,
+}) async {
+  final context = ref.context;
+  try {
+    await ref
+        .read(concertVolunteerRepositoryProvider)
+        .remindVolunteerConfirmation(applicationId);
+  } finally {
+    if (context.mounted) {
+      ref.invalidate(concertVolunteerSectionProvider(concertId));
+    }
+  }
+}
+
 final maraudeAttendanceProvider =
     FutureProvider.family<MaraudeAttendanceData, String>((ref, concertId) {
       ref.watch(authStateProvider);

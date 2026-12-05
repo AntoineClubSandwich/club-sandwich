@@ -1,14 +1,11 @@
 import 'package:club_sandwich/design_system/tokens/ds_typography.dart';
-import 'package:club_sandwich/features/auth/application/auth_providers.dart';
-import 'package:club_sandwich/features/auth/domain/user_account.dart';
 import 'package:club_sandwich/features/concerts/data/concert_providers.dart';
 import 'package:club_sandwich/features/concerts/domain/concert.dart';
 import 'package:club_sandwich/features/concerts/domain/maraude_operation.dart';
 import 'package:club_sandwich/features/concerts/presentation/agenda_widgets.dart';
 import 'package:club_sandwich/features/concerts/presentation/concert_formatters.dart';
-import 'package:club_sandwich/features/volunteers/data/concert_volunteer_providers.dart';
+import 'package:club_sandwich/features/concerts/presentation/planning_volunteers.dart';
 import 'package:club_sandwich/features/volunteers/domain/volunteer_reminder.dart';
-import 'package:club_sandwich/features/volunteers/presentation/volunteer_reminder_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -30,6 +27,54 @@ class AdminPlanning extends ConsumerStatefulWidget {
 
 class _AdminPlanningState extends ConsumerState<AdminPlanning> {
   String? _selectedId;
+
+  void _showVolunteers(BuildContext context, Concert concert) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (_) => FractionallySizedBox(
+        heightFactor: .85,
+        child: Consumer(
+          builder: (_, ref, _) {
+            final concerts = ref.watch(concertsProvider);
+            final current = concerts.value
+                ?.where((item) => item.id == concert.id)
+                .firstOrNull;
+            return ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (current != null) ...[
+                  Text(
+                    [
+                      agendaDate(current.date),
+                      ?current.venueName,
+                      current.artist,
+                    ].join(' · '),
+                    style: DsTypography.label,
+                  ),
+                  const SizedBox(height: 12),
+                  PlanningVolunteers(
+                    key: ValueKey(current.id),
+                    concert: current,
+                  ),
+                ] else if (concerts.isLoading)
+                  const LinearProgressIndicator()
+                else if (concerts.hasError)
+                  TextButton(
+                    onPressed: () => ref.invalidate(concertsProvider),
+                    child: const Text('Recharger la maraude'),
+                  )
+                else
+                  const Text('Cette maraude n’est plus disponible.'),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -102,6 +147,14 @@ class _AdminPlanningState extends ConsumerState<AdminPlanning> {
                               color: agendaIndigo,
                             ),
                           ),
+                          if (!wide)
+                            TextButton.icon(
+                              key: ValueKey('planning-team-${concert.id}'),
+                              icon: const Icon(Icons.groups_outlined, size: 18),
+                              label: const Text('Voir les bénévoles'),
+                              onPressed: () =>
+                                  _showVolunteers(context, concert),
+                            ),
                         ],
                       ),
                     ),
@@ -111,34 +164,9 @@ class _AdminPlanningState extends ConsumerState<AdminPlanning> {
                       widget.menu(
                         concert,
                         widget.archived ||
-                                concert.maraudeStatus != MaraudeStatus.open
+                                !canRemindForConcert(concert, DateTime.now())
                             ? null
-                            : () {
-                                showModalBottomSheet<void>(
-                                  context: context,
-                                  isScrollControlled: true,
-                                  useSafeArea: true,
-                                  showDragHandle: true,
-                                  builder: (_) => FractionallySizedBox(
-                                    heightFactor: .85,
-                                    child: ListView(
-                                      padding: const EdgeInsets.all(16),
-                                      children: [
-                                        Text(
-                                          [
-                                            agendaDate(concert.date),
-                                            ?concert.venueName,
-                                            concert.artist,
-                                          ].join(' · '),
-                                          style: DsTypography.label,
-                                        ),
-                                        const SizedBox(height: 12),
-                                        _PlanningReminder(concert: concert),
-                                      ],
-                                    ),
-                                  ),
-                                );
-                              },
+                            : () => _showVolunteers(context, concert),
                       ),
                   ],
                 ),
@@ -222,15 +250,11 @@ class _AdminPlanningState extends ConsumerState<AdminPlanning> {
                                   widget.menu(selected, null),
                                 ],
                               ),
-                              if (!widget.archived &&
-                                  selected.maraudeStatus ==
-                                      MaraudeStatus.open) ...[
-                                const Divider(),
-                                _PlanningReminder(
-                                  key: ValueKey(selected.id),
-                                  concert: selected,
-                                ),
-                              ],
+                              const Divider(),
+                              PlanningVolunteers(
+                                key: ValueKey(selected.id),
+                                concert: selected,
+                              ),
                             ],
                           ),
                         ),
@@ -265,96 +289,4 @@ String _staffing(Concert concert, MaraudeOverview? item, bool archived) {
     return 'Responsable à trouver';
   }
   return needed == 1 ? '1 place à pourvoir' : '$needed places à pourvoir';
-}
-
-class _PlanningReminder extends ConsumerStatefulWidget {
-  const _PlanningReminder({required this.concert, super.key});
-  final Concert concert;
-
-  @override
-  ConsumerState<_PlanningReminder> createState() => _PlanningReminderState();
-}
-
-class _PlanningReminderState extends ConsumerState<_PlanningReminder> {
-  String? _volunteerId;
-
-  @override
-  Widget build(BuildContext context) {
-    final users = ref.watch(managedUsersProvider);
-    final sectionProvider = concertVolunteerSectionProvider(widget.concert.id);
-    final section = ref.watch(sectionProvider);
-    if (users.hasError || section.hasError) {
-      return TextButton.icon(
-        onPressed: () {
-          ref.invalidate(managedUsersProvider);
-          ref.invalidate(sectionProvider);
-        },
-        icon: const Icon(Icons.refresh),
-        label: const Text('Recharger les bénévoles à relancer'),
-      );
-    }
-    if (users.asData == null || section.asData == null) {
-      return const LinearProgressIndicator();
-    }
-    final eligible =
-        users.requireValue
-            .where(
-              (user) =>
-                  user.role == AppUserRole.volunteer &&
-                  user.status == UserAccountStatus.active &&
-                  volunteerHasNotResponded(
-                    widget.concert,
-                    section.requireValue,
-                    user.profileId,
-                  ),
-            )
-            .toList()
-          ..sort((a, b) => a.displayName.compareTo(b.displayName));
-    if (eligible.isEmpty) {
-      return const Text('Aucun bénévole à relancer pour cette date.');
-    }
-    final selected = eligible
-        .where((user) => user.profileId == _volunteerId)
-        .firstOrNull;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text('Relancer un bénévole', style: DsTypography.h3),
-        const SizedBox(height: 8),
-        InputDecorator(
-          decoration: const InputDecoration(
-            labelText: 'Bénévoles sans réponse',
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              key: const ValueKey('planning-volunteer'),
-              isExpanded: true,
-              isDense: true,
-              hint: const Text('Choisir un bénévole'),
-              value: selected?.profileId,
-              items: [
-                for (final user in eligible)
-                  DropdownMenuItem(
-                    value: user.profileId,
-                    child: Text(
-                      user.displayName,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-              onChanged: (id) => setState(() => _volunteerId = id),
-            ),
-          ),
-        ),
-        if (selected != null) ...[
-          const SizedBox(height: 12),
-          VolunteerReminderEditor(
-            key: ValueKey(selected.profileId),
-            volunteer: selected,
-            initialMaraudes: [widget.concert],
-          ),
-        ],
-      ],
-    );
-  }
 }

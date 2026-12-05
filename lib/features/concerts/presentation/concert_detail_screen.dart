@@ -2716,11 +2716,7 @@ class _VolunteersSectionState extends ConsumerState<_VolunteersSection> {
                   : null,
               onConfirm:
                   _applicationWindowIsOpen &&
-                      ownApplication.status ==
-                          ConcertVolunteerStatus.selected &&
-                      ownApplication.confirmationStatus ==
-                          VolunteerConfirmationStatus.pending &&
-                      ownApplication.teamRoleLocked
+                      ownApplication.awaitsLockedRoleConfirmation
                   ? _confirmParticipation
                   : null,
               onReapply:
@@ -3017,10 +3013,11 @@ class _VolunteersSectionState extends ConsumerState<_VolunteersSection> {
   Future<void> _remindConfirmation(String applicationId) async {
     setState(() => _updatingApplications.add(applicationId));
     try {
-      await ref
-          .read(concertVolunteerRepositoryProvider)
-          .remindVolunteerConfirmation(applicationId);
-      ref.invalidate(concertVolunteerSectionProvider(widget.concertId));
+      await sendVolunteerConfirmationReminder(
+        ref,
+        concertId: widget.concertId,
+        applicationId: applicationId,
+      );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Rappel envoyé au bénévole.')),
@@ -4232,9 +4229,7 @@ class _TeamCandidateCard extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
-              if (application.teamRoleLocked &&
-                  application.confirmationStatus ==
-                      VolunteerConfirmationStatus.pending) ...[
+              if (application.awaitsLockedRoleConfirmation) ...[
                 const SizedBox(height: 8),
                 Align(
                   alignment: Alignment.centerLeft,

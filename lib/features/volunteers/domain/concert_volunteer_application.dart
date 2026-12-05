@@ -312,6 +312,12 @@ class ConcertVolunteerApplication {
     return attendanceStatus ?? VolunteerAttendanceStatus.pending;
   }
 
+  bool get awaitsLockedRoleConfirmation =>
+      status == ConcertVolunteerStatus.selected &&
+      teamRole != null &&
+      teamRoleLocked &&
+      confirmationStatus == VolunteerConfirmationStatus.pending;
+
   bool get confirmationIsOverdue =>
       confirmationStatus == VolunteerConfirmationStatus.pending &&
       confirmationDueAt != null &&

@@ -15,6 +15,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+String maraudeReminderLink(String id) =>
+    '${authRedirectUrl()}#/maraudes/${Uri.encodeComponent(id)}';
+
 final volunteerReminderPhoneProvider = FutureProvider.autoDispose
     .family<String?, String>((ref, userId) {
       ref.watch(authStateProvider);
@@ -171,7 +174,6 @@ class VolunteerReminderEditor extends ConsumerStatefulWidget {
 class _VolunteerReminderEditorState
     extends ConsumerState<VolunteerReminderEditor> {
   late List<Concert> _maraudes = widget.initialMaraudes;
-  String? _feedback;
 
   @override
   Widget build(BuildContext context) {
@@ -201,38 +203,106 @@ class _VolunteerReminderEditorState
         loading || failed.isNotEmpty || upcoming.hasError || reminders.isEmpty
         ? null
         : _message(reminders);
+    return VolunteerReminderComposer(
+      userId: volunteer.profileId,
+      message: message,
+      dialogTitle: widget.inDialog ? 'Relancer ${volunteer.displayName}' : null,
+      fields: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (loading)
+            const AppLoadingState(label: 'Vérification des réponses')
+          else if (upcoming.hasError || failed.isNotEmpty)
+            AppErrorState(
+              message: 'Impossible de vérifier les réponses.',
+              onRetry: () {
+                if (upcoming.hasError) ref.invalidate(concertsProvider);
+                for (final entry in failed) {
+                  ref.invalidate(concertVolunteerSectionProvider(entry.key.id));
+                }
+              },
+            )
+          else
+            VolunteerReminderMaraudePicker(
+              eligibleMaraudes: eligible,
+              selected: reminders,
+              onChanged: (value) => setState(() => _maraudes = value),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _message(List<Concert> reminders) {
+    final firstName = widget.volunteer.firstName.trim();
+    final greeting = firstName.isEmpty ? 'Salut !' : 'Salut $firstName !';
+    final question = reminders.length == 1
+        ? 'Est-ce que tu serais dispo pour cette maraude ?'
+        : 'Pour quelles maraudes serais-tu dispo parmi celles-ci ?';
+    final list = reminders
+        .map((maraude) {
+          final date = agendaDate(maraude.date);
+          final placeAndTime = [
+            maraude.artist,
+            ?maraude.venueName,
+            ?meetingTime(maraude.cateringClosesAt),
+          ].join(' · ');
+          final url = maraudeReminderLink(maraude.id);
+          return '• $date – $placeAndTime\n$url';
+        })
+        .join('\n\n');
+    return '$greeting\n\n$question\n\n$list\n\n'
+        'Tu peux indiquer ta réponse via chaque lien, même si tu n’es pas dispo.\n\n'
+        'Merci !\nL’équipe Club Sandwich';
+  }
+}
+
+class VolunteerReminderComposer extends ConsumerStatefulWidget {
+  const VolunteerReminderComposer({
+    required this.userId,
+    required this.message,
+    required this.fields,
+    this.dialogTitle,
+    super.key,
+  });
+
+  final String userId;
+  final String? message;
+  final Widget fields;
+  final String? dialogTitle;
+
+  @override
+  ConsumerState<VolunteerReminderComposer> createState() =>
+      _VolunteerReminderComposerState();
+}
+
+class _VolunteerReminderComposerState
+    extends ConsumerState<VolunteerReminderComposer> {
+  String? _feedback;
+
+  @override
+  void didUpdateWidget(VolunteerReminderComposer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.message != oldWidget.message ||
+        widget.userId != oldWidget.userId) {
+      _feedback = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final message = widget.message;
     final phone = message == null
         ? null
-        : ref.watch(volunteerReminderPhoneProvider(volunteer.profileId));
+        : ref.watch(volunteerReminderPhoneProvider(widget.userId));
     final whatsApp = message == null
         ? null
         : volunteerWhatsAppLink(phone?.asData?.value, message);
-
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (loading)
-          const AppLoadingState(label: 'Vérification des réponses')
-        else if (upcoming.hasError || failed.isNotEmpty)
-          AppErrorState(
-            message: 'Impossible de vérifier les réponses.',
-            onRetry: () {
-              if (upcoming.hasError) ref.invalidate(concertsProvider);
-              for (final entry in failed) {
-                ref.invalidate(concertVolunteerSectionProvider(entry.key.id));
-              }
-            },
-          )
-        else
-          VolunteerReminderMaraudePicker(
-            eligibleMaraudes: eligible,
-            selected: reminders,
-            onChanged: (value) => setState(() {
-              _maraudes = value;
-              _feedback = null;
-            }),
-          ),
+        widget.fields,
         if (message != null) ...[
           const SizedBox(height: DsSpacing.md),
           DecoratedBox(
@@ -266,9 +336,9 @@ class _VolunteerReminderEditorState
         child: const Text('Ouvrir WhatsApp'),
       ),
     ];
-    if (widget.inDialog) {
+    if (widget.dialogTitle != null) {
       return AlertDialog(
-        title: Text('Relancer ${volunteer.displayName}'),
+        title: Text(widget.dialogTitle!),
         content: SizedBox(
           width: 460,
           child: SingleChildScrollView(child: content),
@@ -292,36 +362,14 @@ class _VolunteerReminderEditorState
     );
   }
 
-  String _message(List<Concert> reminders) {
-    final firstName = widget.volunteer.firstName.trim();
-    final greeting = firstName.isEmpty ? 'Salut !' : 'Salut $firstName !';
-    final question = reminders.length == 1
-        ? 'Est-ce que tu serais dispo pour cette maraude ?'
-        : 'Pour quelles maraudes serais-tu dispo parmi celles-ci ?';
-    final list = reminders
-        .map((maraude) {
-          final date = agendaDate(maraude.date);
-          final placeAndTime = [
-            maraude.artist,
-            ?maraude.venueName,
-            ?meetingTime(maraude.cateringClosesAt),
-          ].join(' · ');
-          final url =
-              '${authRedirectUrl()}#/maraudes/${Uri.encodeComponent(maraude.id)}';
-          return '• $date – $placeAndTime\n$url';
-        })
-        .join('\n\n');
-    return '$greeting\n\n$question\n\n$list\n\n'
-        'Tu peux indiquer ta réponse via chaque lien, même si tu n’es pas dispo.\n\n'
-        'Merci !\nL’équipe Club Sandwich';
-  }
-
   Future<void> _copy(String message) async {
     try {
       await Clipboard.setData(ClipboardData(text: message));
-      if (mounted) setState(() => _feedback = 'Message copié.');
+      if (mounted && widget.message == message) {
+        setState(() => _feedback = 'Message copié.');
+      }
     } catch (_) {
-      if (mounted) {
+      if (mounted && widget.message == message) {
         setState(() => _feedback = 'Sélectionnez le texte pour le copier.');
       }
     }
