@@ -227,6 +227,7 @@ class ConcertVolunteerApplication {
     this.confirmationDueAt,
     this.confirmationRespondedAt,
     this.roleAcknowledgedAt,
+    this.teamValidatedAt,
     this.attendanceValidatedAt,
     this.attendanceValidatedBy,
     this.lastModifiedBy,
@@ -271,6 +272,9 @@ class ConcertVolunteerApplication {
       roleAcknowledgedAt: json['role_acknowledged_at'] == null
           ? null
           : DateTime.parse(json['role_acknowledged_at'] as String),
+      teamValidatedAt: json['team_validated_at'] == null
+          ? null
+          : DateTime.parse(json['team_validated_at'] as String),
       attendanceValidatedAt: json['attendance_validated_at'] == null
           ? null
           : DateTime.parse(json['attendance_validated_at'] as String),
@@ -301,6 +305,7 @@ class ConcertVolunteerApplication {
   final DateTime? confirmationDueAt;
   final DateTime? confirmationRespondedAt;
   final DateTime? roleAcknowledgedAt;
+  final DateTime? teamValidatedAt;
   final DateTime? attendanceValidatedAt;
   final String? attendanceValidatedBy;
   final String? lastModifiedBy;
@@ -336,6 +341,7 @@ class ConcertVolunteerApplication {
     'confirmation_due_at': confirmationDueAt?.toIso8601String(),
     'confirmation_responded_at': confirmationRespondedAt?.toIso8601String(),
     'role_acknowledged_at': roleAcknowledgedAt?.toIso8601String(),
+    'team_validated_at': teamValidatedAt?.toIso8601String(),
     'attendance_validated_at': attendanceValidatedAt?.toIso8601String(),
     'attendance_validated_by': attendanceValidatedBy,
     'last_modified_by': lastModifiedBy,
@@ -360,6 +366,7 @@ class ConcertVolunteerApplication {
     Object? confirmationDueAt = _unset,
     Object? confirmationRespondedAt = _unset,
     Object? roleAcknowledgedAt = _unset,
+    Object? teamValidatedAt = _unset,
     Object? attendanceValidatedAt = _unset,
     Object? attendanceValidatedBy = _unset,
     Object? lastModifiedBy = _unset,
@@ -395,6 +402,9 @@ class ConcertVolunteerApplication {
       roleAcknowledgedAt: identical(roleAcknowledgedAt, _unset)
           ? this.roleAcknowledgedAt
           : roleAcknowledgedAt as DateTime?,
+      teamValidatedAt: identical(teamValidatedAt, _unset)
+          ? this.teamValidatedAt
+          : teamValidatedAt as DateTime?,
       attendanceValidatedAt: identical(attendanceValidatedAt, _unset)
           ? this.attendanceValidatedAt
           : attendanceValidatedAt as DateTime?,
@@ -427,6 +437,7 @@ class ConcertVolunteerApplication {
             confirmationDueAt == other.confirmationDueAt &&
             confirmationRespondedAt == other.confirmationRespondedAt &&
             roleAcknowledgedAt == other.roleAcknowledgedAt &&
+            teamValidatedAt == other.teamValidatedAt &&
             attendanceValidatedAt == other.attendanceValidatedAt &&
             attendanceValidatedBy == other.attendanceValidatedBy &&
             lastModifiedBy == other.lastModifiedBy;
@@ -450,6 +461,7 @@ class ConcertVolunteerApplication {
     confirmationDueAt,
     confirmationRespondedAt,
     roleAcknowledgedAt,
+    teamValidatedAt,
     attendanceValidatedAt,
     attendanceValidatedBy,
     lastModifiedBy,

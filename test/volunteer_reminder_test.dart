@@ -141,6 +141,28 @@ void main() {
     expect('serais-tu dispo'.allMatches(clipboard!).length, 1);
     expect('même si tu n’es pas dispo'.allMatches(clipboard!).length, 1);
 
+    final edit = find.text('Modifier le message');
+    await tester.ensureVisible(edit);
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+    final input = find.byKey(const ValueKey('reminder-message-input'));
+    const custom = 'Salut Léa !\nOn fait le point jeudi ?';
+    await tester.enterText(input, custom);
+    await tester.tap(find.text('Copier le message'));
+    await tester.pumpAndSettle();
+    expect(clipboard, custom);
+    await tester.enterText(input, '  ');
+    await tester.pump();
+    expect(
+      tester
+          .widget<OutlinedButton>(
+            find.widgetWithText(OutlinedButton, 'Copier le message'),
+          )
+          .onPressed,
+      isNull,
+    );
+    await tester.enterText(input, custom);
+
     final secondCheckbox = find.descendant(
       of: dialog,
       matching: find.byKey(const ValueKey('concert-2')),

@@ -263,6 +263,8 @@ class VolunteerReminderComposer extends ConsumerStatefulWidget {
     required this.message,
     required this.fields,
     this.dialogTitle,
+    this.notificationAction,
+    this.externalActionsEnabled = true,
     super.key,
   });
 
@@ -270,6 +272,8 @@ class VolunteerReminderComposer extends ConsumerStatefulWidget {
   final String? message;
   final Widget fields;
   final String? dialogTitle;
+  final bool externalActionsEnabled;
+  final Widget Function(String? Function() currentMessage)? notificationAction;
 
   @override
   ConsumerState<VolunteerReminderComposer> createState() =>
@@ -278,21 +282,40 @@ class VolunteerReminderComposer extends ConsumerStatefulWidget {
 
 class _VolunteerReminderComposerState
     extends ConsumerState<VolunteerReminderComposer> {
+  late final _draft = TextEditingController(text: widget.message);
+  late String? _template = widget.message;
+  bool _editing = false;
   String? _feedback;
+
+  String? get _message =>
+      widget.message == null || _draft.text.trim().isEmpty ? null : _draft.text;
 
   @override
   void didUpdateWidget(VolunteerReminderComposer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.message != oldWidget.message ||
-        widget.userId != oldWidget.userId) {
-      _feedback = null;
+    final recipientChanged = widget.userId != oldWidget.userId;
+    if (recipientChanged ||
+        (widget.message != null && widget.message != _template)) {
+      final wasEdited = _template != null && _draft.text != _template;
+      _template = widget.message;
+      _draft.text = _template ?? '';
+      if (recipientChanged) _editing = false;
+      _feedback = wasEdited && !recipientChanged
+          ? 'Le message a été actualisé pour les maraudes sélectionnées.'
+          : null;
     }
   }
 
   @override
+  void dispose() {
+    _draft.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final message = widget.message;
-    final phone = message == null
+    final message = _message;
+    final phone = widget.message == null || !widget.externalActionsEnabled
         ? null
         : ref.watch(volunteerReminderPhoneProvider(widget.userId));
     final whatsApp = message == null
@@ -303,23 +326,62 @@ class _VolunteerReminderComposerState
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         widget.fields,
-        if (message != null) ...[
+        if (widget.message != null) ...[
           const SizedBox(height: DsSpacing.md),
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: agendaTint,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: SelectableText(message),
-            ),
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton.icon(
+                onPressed: () => setState(() => _editing = !_editing),
+                icon: Icon(
+                  _editing ? Icons.visibility_outlined : Icons.edit_outlined,
+                ),
+                label: Text(_editing ? 'Voir l’aperçu' : 'Modifier le message'),
+              ),
+              if (_draft.text != _template)
+                TextButton(
+                  onPressed: () => setState(() {
+                    _draft.text = _template!;
+                    _feedback = null;
+                  }),
+                  child: const Text('Rétablir le modèle'),
+                ),
+            ],
           ),
+          if (_editing)
+            TextField(
+              key: const ValueKey('reminder-message-input'),
+              controller: _draft,
+              minLines: 4,
+              maxLines: 8,
+              keyboardType: TextInputType.multiline,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                labelText: 'Message de relance',
+                alignLabelWithHint: true,
+              ),
+              onChanged: (_) => setState(() => _feedback = null),
+            )
+          else if (widget.externalActionsEnabled)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: agendaTint,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: SelectableText(_draft.text),
+              ),
+            ),
           if (phone?.hasError == true)
             const Text('Impossible de charger le numéro de téléphone.')
-          else if (phone?.hasValue == true && whatsApp == null)
+          else if (message != null &&
+              phone?.hasValue == true &&
+              whatsApp == null)
             const Text('Aucun numéro utilisable pour WhatsApp.'),
         ],
+        if (widget.notificationAction case final buildAction?)
+          buildAction(() => _message),
         if (_feedback != null) ...[
           const SizedBox(height: DsSpacing.sm),
           Semantics(liveRegion: true, child: Text(_feedback!)),
@@ -328,11 +390,15 @@ class _VolunteerReminderComposerState
     );
     final actions = [
       OutlinedButton(
-        onPressed: message == null ? null : () => _copy(message),
+        onPressed: message == null || !widget.externalActionsEnabled
+            ? null
+            : _copy,
         child: const Text('Copier le message'),
       ),
       FilledButton(
-        onPressed: whatsApp == null ? null : () => _openWhatsApp(whatsApp),
+        onPressed: whatsApp == null
+            ? null
+            : () => _openWhatsApp(phone?.asData?.value),
         child: const Text('Ouvrir WhatsApp'),
       ),
     ];
@@ -362,20 +428,26 @@ class _VolunteerReminderComposerState
     );
   }
 
-  Future<void> _copy(String message) async {
+  Future<void> _copy() async {
+    final message = _message;
+    if (message == null || !widget.externalActionsEnabled) return;
     try {
       await Clipboard.setData(ClipboardData(text: message));
-      if (mounted && widget.message == message) {
+      if (mounted && _message == message) {
         setState(() => _feedback = 'Message copié.');
       }
     } catch (_) {
-      if (mounted && widget.message == message) {
+      if (mounted && _message == message) {
         setState(() => _feedback = 'Sélectionnez le texte pour le copier.');
       }
     }
   }
 
-  Future<void> _openWhatsApp(Uri link) async {
+  Future<void> _openWhatsApp(String? phone) async {
+    final message = _message;
+    if (message == null || !widget.externalActionsEnabled) return;
+    final link = volunteerWhatsAppLink(phone, message);
+    if (link == null) return;
     try {
       if (await launchUrl(
         link,

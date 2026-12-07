@@ -280,6 +280,12 @@ String _staffing(Concert concert, MaraudeOverview? item, bool archived) {
   if (item == null) {
     return '${concert.selectedVolunteerCount} bénévole${concert.selectedVolunteerCount == 1 ? '' : 's'} sélectionné${concert.selectedVolunteerCount == 1 ? '' : 's'}';
   }
+  if (item.isReadyForTeamValidation) return 'Équipe prête à valider';
+  if (concert.maraudeStatus == MaraudeStatus.open) {
+    final missing = 3 - item.selectedCount;
+    if (missing <= 0) return 'Rôles à vérifier';
+    return missing == 1 ? '1 place à pourvoir' : '$missing places à pourvoir';
+  }
   if (item.confirmedCount >= 3 && item.confirmedLeaderCount == 1) {
     return 'Équipe complète';
   }

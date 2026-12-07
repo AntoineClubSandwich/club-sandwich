@@ -25,6 +25,7 @@ import 'package:club_sandwich/features/volunteers/data/concert_volunteer_provide
 import 'package:club_sandwich/features/volunteers/domain/concert_volunteer_application.dart';
 import 'package:club_sandwich/features/volunteers/domain/volunteer_profile.dart';
 import 'package:club_sandwich/features/volunteers/presentation/volunteer_documents_panel.dart';
+import 'package:club_sandwich/features/volunteers/presentation/confirmation_reminder_dialog.dart';
 import 'package:club_sandwich/shared/utils/error_messages.dart';
 import 'package:club_sandwich/shared/widgets/app_state_panel.dart';
 import 'package:flutter/material.dart';
@@ -862,8 +863,7 @@ class _NextActionCard extends StatelessWidget {
     if (isAdmin) {
       return (
         'Constituer et confirmer l’équipe',
-        'Trois bénévoles confirmés, dont un chef d’équipe, sont requis '
-            'avant le démarrage.',
+        'Validez l’équipe pour confirmer les bénévoles sélectionnés.',
         _MaraudeWorkspace.team,
         'Gérer l’équipe',
         null,
@@ -984,7 +984,11 @@ class _MaraudeSectionState extends ConsumerState<_MaraudeSection> {
                       key: const ValueKey('confirm-maraude-status'),
                       onPressed: _isSubmitting ? null : _confirmPendingStatus,
                       icon: const Icon(Icons.check),
-                      label: const Text('Valider le statut'),
+                      label: Text(
+                        _pendingStatus == MaraudeStatus.teamReady
+                            ? 'Valider et confirmer l’équipe'
+                            : 'Valider le statut',
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1058,7 +1062,7 @@ class _MaraudeSectionState extends ConsumerState<_MaraudeSection> {
               key: const ValueKey('validate-maraude-team'),
               onPressed: _isSubmitting ? null : _validateTeam,
               icon: const Icon(Icons.verified_outlined),
-              label: const Text('Valider l’équipe'),
+              label: const Text('Valider et confirmer l’équipe'),
             ),
           ],
           if ((widget.canManage &&
@@ -1150,7 +1154,9 @@ class _MaraudeSectionState extends ConsumerState<_MaraudeSection> {
       action: () => ref
           .read(concertRepositoryProvider)
           .setMaraudeStatus(widget.concert.id, status),
-      successMessage: 'État de la maraude mis à jour.',
+      successMessage: status == MaraudeStatus.teamReady
+          ? 'Maraude validée. Les bénévoles sélectionnés sont confirmés.'
+          : 'État de la maraude mis à jour.',
       errorMessage: 'Impossible de modifier l’état de la maraude.',
     );
   }
@@ -1178,6 +1184,8 @@ class _MaraudeSectionState extends ConsumerState<_MaraudeSection> {
       ref.invalidate(concertDetailsProvider(widget.concert.id));
       ref.invalidate(concertsProvider);
       ref.invalidate(maraudeOperationBundleProvider(widget.concert.id));
+      ref.invalidate(concertVolunteerSectionProvider(widget.concert.id));
+      ref.invalidate(maraudeOverviewProvider);
       if (!mounted) return true;
       ScaffoldMessenger.of(
         context,
@@ -2824,7 +2832,11 @@ class _VolunteersSectionState extends ConsumerState<_VolunteersSection> {
               onRemove: () => _removeVolunteer(application.id),
               onRoleChanged: (role) => _assignRole(application.id, role),
               onToggleLock: (locked) => _toggleRoleLock(application.id, locked),
-              onRemindConfirmation: () => _remindConfirmation(application.id),
+              onRemindConfirmation: () => showConfirmationReminder(
+                ref,
+                concertId: widget.concertId,
+                applicationId: application.id,
+              ),
             ),
       ],
     );
@@ -3010,28 +3022,6 @@ class _VolunteersSectionState extends ConsumerState<_VolunteersSection> {
     }
   }
 
-  Future<void> _remindConfirmation(String applicationId) async {
-    setState(() => _updatingApplications.add(applicationId));
-    try {
-      await sendVolunteerConfirmationReminder(
-        ref,
-        concertId: widget.concertId,
-        applicationId: applicationId,
-      );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Rappel envoyé au bénévole.')),
-      );
-    } catch (error) {
-      if (!mounted) return;
-      _showError(describeError(error, 'Impossible d’envoyer le rappel.'));
-    } finally {
-      if (mounted) {
-        setState(() => _updatingApplications.remove(applicationId));
-      }
-    }
-  }
-
   Future<void> _validateTeam() async {
     setState(() => _isSubmitting = true);
     try {
@@ -3041,10 +3031,15 @@ class _VolunteersSectionState extends ConsumerState<_VolunteersSection> {
       ref.invalidate(concertVolunteerSectionProvider(widget.concertId));
       ref.invalidate(concertDetailsProvider(widget.concertId));
       ref.invalidate(concertsProvider);
+      ref.invalidate(maraudeOverviewProvider);
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Équipe validée.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Maraude validée. Les bénévoles sélectionnés sont confirmés.',
+          ),
+        ),
+      );
     } catch (error) {
       if (!mounted) return;
       _showError(describeError(error, 'Impossible de valider l’équipe.'));
@@ -3814,11 +3809,14 @@ class _TeamBuilderSummary extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final team = _team;
-    final hasLeader = team.any(
-      (application) => application.teamRole == MaraudeRole.teamLeader,
-    );
+    final hasLeader =
+        team
+            .where((member) => member.teamRole == MaraudeRole.teamLeader)
+            .length ==
+        1;
     final hasMinimumSize = team.length >= minimumTeamSize;
-    final isValidTeam = hasMinimumSize && hasLeader;
+    final rolesAssigned = team.every((member) => member.teamRole != null);
+    final isValidTeam = hasMinimumSize && hasLeader && rolesAssigned;
     final confirmedCount = team
         .where(
           (application) =>
@@ -3826,16 +3824,6 @@ class _TeamBuilderSummary extends StatelessWidget {
               VolunteerConfirmationStatus.confirmed,
         )
         .length;
-    final confirmedLeaderCount = team
-        .where(
-          (application) =>
-              application.confirmationStatus ==
-                  VolunteerConfirmationStatus.confirmed &&
-              application.teamRole == MaraudeRole.teamLeader,
-        )
-        .length;
-    final isReadyToValidate =
-        confirmedCount >= minimumTeamSize && confirmedLeaderCount == 1;
     final pendingConfirmationCount = team.length - confirmedCount;
     final colors = Theme.of(context).colorScheme;
 
@@ -3904,20 +3892,20 @@ class _TeamBuilderSummary extends StatelessWidget {
                         ? 'Ajoutez au moins $minimumTeamSize bénévoles.'
                         : !hasLeader
                         ? 'Attribuez le rôle de chef d’équipe à une personne.'
+                        : !rolesAssigned
+                        ? 'Attribuez un rôle à chaque bénévole sélectionné.'
                         : maraudeStatus != MaraudeStatus.open
-                        ? 'Équipe complète : un chef et au moins deux autres bénévoles.'
-                        : isReadyToValidate
-                        ? (canValidate
-                              ? 'Équipe confirmée : validez-la pour permettre le démarrage.'
-                              : 'Équipe confirmée, en attente de validation par un administrateur.')
-                        : 'Équipe complète : en attente des dernières confirmations.',
+                        ? 'Équipe complète.'
+                        : canValidate
+                        ? 'Valider la maraude confirme la participation de toute l’équipe sélectionnée.'
+                        : 'Équipe prête pour la validation par un administrateur.',
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
                 ),
               ],
             ),
             if (maraudeStatus == MaraudeStatus.open &&
-                isReadyToValidate &&
+                isValidTeam &&
                 canValidate) ...[
               const SizedBox(height: 16),
               FilledButton.icon(

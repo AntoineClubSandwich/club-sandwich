@@ -1778,6 +1778,7 @@ String _dashboardNumber(double value) {
 }
 
 String _adminTodayAction(MaraudeOverview item) {
+  if (item.isReadyForTeamValidation) return 'Valider la maraude';
   if (item.pendingConfirmationCount > 0) return 'Suivre les confirmations';
   return switch (item.maraudeStatus) {
     MaraudeStatus.draft || MaraudeStatus.open =>

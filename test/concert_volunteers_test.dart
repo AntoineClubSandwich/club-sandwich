@@ -1384,7 +1384,27 @@ void main() {
           ),
         ],
       );
-      await _pumpDetail(tester, repository);
+      await _pumpDetail(
+        tester,
+        repository,
+        userContext: const CurrentUserContext(
+          profileId: 'user-id',
+          role: AppUserRole.admin,
+          status: UserAccountStatus.active,
+        ),
+        concertDate: DateTime.now().add(const Duration(days: 1)),
+        directory: [
+          ManagedUser(
+            profileId: 'user-id',
+            firstName: 'Macéo',
+            lastName: 'Texeira',
+            email: 'm@example.test',
+            role: AppUserRole.volunteer,
+            status: UserAccountStatus.active,
+            invitedAt: DateTime(2026),
+          ),
+        ],
+      );
 
       final remindButton = find.byKey(
         const ValueKey('remind-confirmation-application-id'),
@@ -1393,8 +1413,13 @@ void main() {
       await tester.tap(remindButton);
       await tester.pumpAndSettle();
 
+      expect(repository.remindConfirmationCount, 0);
+      final send = find.byKey(const ValueKey('send-confirmation-notification'));
+      await tester.ensureVisible(send);
+      await tester.tap(send);
+      await tester.pumpAndSettle();
       expect(repository.remindConfirmationCount, 1);
-      expect(find.text('Rappel envoyé au bénévole.'), findsOneWidget);
+      expect(find.text('Notification envoyée'), findsOneWidget);
     },
   );
 
@@ -1703,7 +1728,7 @@ void main() {
         MaraudeRole.teamLeader,
       );
       expect(
-        find.text('Équipe complète : en attente des dernières confirmations.'),
+        find.text('Attribuez un rôle à chaque bénévole sélectionné.'),
         findsOneWidget,
       );
     },
@@ -1858,6 +1883,7 @@ void main() {
         _application(
           id: 'leader-id',
           status: ConcertVolunteerStatus.selected,
+          confirmationStatus: VolunteerConfirmationStatus.pending,
           teamRole: MaraudeRole.teamLeader,
           profile: const VolunteerProfile(
             userId: 'leader',
@@ -1867,12 +1893,14 @@ void main() {
         _application(
           id: 'driver-id',
           status: ConcertVolunteerStatus.selected,
+          confirmationStatus: VolunteerConfirmationStatus.pending,
           teamRole: MaraudeRole.logistics,
           profile: const VolunteerProfile(userId: 'driver', firstName: 'Hugo'),
         ),
         _application(
           id: 'photographer-id',
           status: ConcertVolunteerStatus.selected,
+          confirmationStatus: VolunteerConfirmationStatus.pending,
           teamRole: MaraudeRole.communication,
           profile: const VolunteerProfile(
             userId: 'photographer',
@@ -1882,6 +1910,7 @@ void main() {
         _application(
           id: 'volunteer-id',
           status: ConcertVolunteerStatus.selected,
+          confirmationStatus: VolunteerConfirmationStatus.pending,
           teamRole: MaraudeRole.collectionDistribution,
           profile: const VolunteerProfile(
             userId: 'volunteer',
@@ -1896,7 +1925,9 @@ void main() {
     expect(find.byType(DataTable), findsNothing);
     expect(find.text('4 / 3 bénévoles'), findsOneWidget);
     expect(
-      find.text('Équipe confirmée : validez-la pour permettre le démarrage.'),
+      find.text(
+        'Valider la maraude confirme la participation de toute l’équipe sélectionnée.',
+      ),
       findsOneWidget,
     );
     expect(
@@ -2260,6 +2291,8 @@ Future<void> _pumpDetail(
   WidgetTester tester,
   _FakeConcertVolunteerRepository repository, {
   CurrentUserContext? userContext,
+  List<ManagedUser>? directory,
+  DateTime? concertDate,
   MaraudeAttendanceData attendance = const MaraudeAttendanceData([]),
   MaraudeStatus maraudeStatus = MaraudeStatus.open,
   bool settle = true,
@@ -2269,8 +2302,11 @@ Future<void> _pumpDetail(
     ProviderScope(
       overrides: [
         concertDetailsProvider.overrideWith(
-          (ref, concertId) async => buildConcert(maraudeStatus: maraudeStatus),
+          (ref, concertId) async =>
+              buildConcert(maraudeStatus: maraudeStatus, date: concertDate),
         ),
+        if (directory != null)
+          managedUsersProvider.overrideWith((ref) async => directory),
         concertVolunteerRepositoryProvider.overrideWithValue(repository),
         maraudeAttendanceProvider.overrideWith(
           (ref, concertId) async => attendance,
@@ -2580,7 +2616,10 @@ class _FakeConcertVolunteerRepository extends ConcertVolunteerRepository {
   int remindConfirmationCount = 0;
 
   @override
-  Future<void> remindVolunteerConfirmation(String applicationId) async {
+  Future<void> remindVolunteerConfirmation(
+    String applicationId, {
+    String? message,
+  }) async {
     remindConfirmationCount++;
   }
 

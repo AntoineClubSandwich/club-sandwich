@@ -260,10 +260,16 @@ class ConcertVolunteerRepository {
   /// confirmed their participation - an explicit, admin-triggered nudge
   /// rather than a passive wait, gated server-side to only the applications
   /// actually awaiting confirmation.
-  Future<void> remindVolunteerConfirmation(String applicationId) async {
+  Future<void> remindVolunteerConfirmation(
+    String applicationId, {
+    String? message,
+  }) async {
     await client.rpc<void>(
       'remind_volunteer_confirmation',
-      params: {'requested_application_id': applicationId},
+      params: {
+        'requested_application_id': applicationId,
+        'requested_message': ?message,
+      },
     );
   }
 

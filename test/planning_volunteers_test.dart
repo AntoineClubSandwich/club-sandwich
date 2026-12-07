@@ -39,7 +39,7 @@ void main() {
         );
       }
       expect(
-        find.text('Chargé.e de logistique · à verrouiller'),
+        find.text('Chargé.e de logistique · rôle non verrouillé'),
         findsOneWidget,
       );
       expect(
@@ -57,6 +57,7 @@ void main() {
       ]) {
         expect(find.byKey(ValueKey('planning-remind-app-$id')), findsNothing);
       }
+      expect(find.textContaining('Confirmation par l’admin'), findsOneWidget);
       expect(find.byKey(const ValueKey('planning-volunteer')), findsOneWidget);
     },
   );
@@ -124,6 +125,45 @@ void main() {
     },
   );
 
+  testWidgets('la notification et WhatsApp reprennent le texte modifié', (
+    tester,
+  ) async {
+    final fixture = _PlanningFixture();
+    await fixture.pump(tester);
+    await fixture.openReminder(tester);
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    Uri? opened;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      opened = Uri.parse((call.arguments as Map)['url'] as String);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final edit = find.text('Modifier le message');
+    await tester.ensureVisible(edit);
+    await tester.tap(edit);
+    await tester.pumpAndSettle();
+    final input = find.byKey(const ValueKey('reminder-message-input'));
+    const custom = 'Bonjour Camille !\nTu peux confirmer ? Merci, Hugo.';
+    await tester.enterText(input, custom);
+    await tester.tap(find.text('Ouvrir WhatsApp'));
+    await tester.pumpAndSettle();
+    expect(opened?.queryParameters['text'], custom);
+    final send = find.byKey(const ValueKey('send-confirmation-notification'));
+    await tester.ensureVisible(send);
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+    expect(fixture.repository.messages, [custom]);
+    expect(tester.widget<TextField>(input).controller!.text, custom);
+    await tester.ensureVisible(find.text('Rétablir le modèle'));
+    await tester.tap(find.text('Rétablir le modèle'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(input).controller!.text,
+      contains('#/maraudes/upcoming'),
+    );
+  });
+
   testWidgets(
     'le rappel du site rouvre le délai et la copie fonctionne sans téléphone',
     (tester) async {
@@ -137,12 +177,38 @@ void main() {
       expect(find.byType(SelectableText), findsNothing);
       expect(find.textContaining('rouvrir le délai'), findsOneWidget);
       final send = find.byKey(const ValueKey('send-confirmation-notification'));
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Copier le message'),
+            )
+            .onPressed,
+        isNull,
+      );
+      final edit = find.text('Modifier le message');
+      await tester.ensureVisible(edit);
+      await tester.tap(edit);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('reminder-message-input')),
+        'Ton délai est rouvert pour 24 h.',
+      );
+      await tester.ensureVisible(send);
       await tester.tap(send);
       await tester.pumpAndSettle();
       expect(fixture.repository.notifications, ['app-camille']);
       expect(find.text('Notification envoyée'), findsOneWidget);
       expect(tester.widget<OutlinedButton>(send).onPressed, isNull);
-      expect(find.byType(SelectableText), findsOneWidget);
+      expect(fixture.repository.messages, ['Ton délai est rouvert pour 24 h.']);
+      expect(
+        tester
+            .widget<TextField>(
+              find.byKey(const ValueKey('reminder-message-input')),
+            )
+            .controller!
+            .text,
+        'Ton délai est rouvert pour 24 h.',
+      );
       expect(
         tester
             .widget<FilledButton>(
@@ -253,7 +319,7 @@ class _PlanningFixture {
         'lou',
         ConcertVolunteerStatus.selected,
         confirmation: VolunteerConfirmationStatus.confirmed,
-      ),
+      ).copyWith(teamValidatedAt: today),
       _application('noe', ConcertVolunteerStatus.notSelected),
       _application('zoe', ConcertVolunteerStatus.withdrawn),
       _application('inactive', ConcertVolunteerStatus.selected),
@@ -421,9 +487,14 @@ class _ReminderRepository extends ConcertVolunteerRepository {
       );
   final VoidCallback renew;
   final notifications = <String>[];
+  final messages = <String?>[];
   @override
-  Future<void> remindVolunteerConfirmation(String applicationId) async {
+  Future<void> remindVolunteerConfirmation(
+    String applicationId, {
+    String? message,
+  }) async {
     notifications.add(applicationId);
+    messages.add(message);
     renew();
   }
 }

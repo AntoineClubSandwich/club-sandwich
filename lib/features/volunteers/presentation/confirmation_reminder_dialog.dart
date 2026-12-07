@@ -12,6 +12,22 @@ import 'package:club_sandwich/shared/utils/error_messages.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+Future<void> showConfirmationReminder(
+  WidgetRef ref, {
+  required String concertId,
+  required String applicationId,
+}) {
+  ref.invalidate(concertVolunteerSectionProvider(concertId));
+  ref.invalidate(concertDetailsProvider(concertId));
+  return showDialog<void>(
+    context: ref.context,
+    builder: (_) => ConfirmationReminderDialog(
+      concertId: concertId,
+      applicationId: applicationId,
+    ),
+  );
+}
+
 class ConfirmationReminderDialog extends ConsumerStatefulWidget {
   const ConfirmationReminderDialog({
     required this.concertId,
@@ -54,7 +70,7 @@ class _ConfirmationReminderDialogState
     return remaining > Duration.zero && _deadlineTimer?.isActive == true;
   }
 
-  Future<void> _notify() async {
+  Future<void> _notify(String? message) async {
     if (_sending || _sent) return;
     setState(() {
       _sending = true;
@@ -65,6 +81,7 @@ class _ConfirmationReminderDialogState
         ref,
         concertId: widget.concertId,
         applicationId: widget.applicationId,
+        message: message,
       );
       if (mounted) setState(() => _sent = true);
     } catch (error) {
@@ -107,7 +124,7 @@ class _ConfirmationReminderDialogState
         ),
       );
     }
-    if (details.isLoading || section.isLoading || users.isLoading) {
+    if (!details.hasValue || !section.hasValue || !users.hasValue) {
       return _notice(const LinearProgressIndicator());
     }
     final concert = details.requireValue;
@@ -165,36 +182,46 @@ class _ConfirmationReminderDialogState
         '$appointment\n\nPeux-tu ouvrir ta fiche de mission et confirmer ta participation sur Club Sandwich ?\n'
         '${maraudeReminderLink(concert.id)}\n\nMerci !\nL’équipe Club Sandwich';
 
-    return VolunteerReminderComposer(
-      userId: volunteer.profileId,
-      dialogTitle: 'Relancer ${volunteer.displayName}',
-      message: canConfirmNow ? message : null,
-      fields: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (!canConfirmNow) Text(appointment),
-          Text(
-            canConfirmNow
-                ? 'Une notification sur le site renouvelle le délai de confirmation de 24 h.'
-                : 'Pour rouvrir le délai de confirmation de 24 h, envoie un rappel sur le site.',
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              key: const ValueKey('send-confirmation-notification'),
-              icon: const Icon(Icons.notifications_active_outlined),
-              label: Text(
-                _sent
-                    ? 'Notification envoyée'
-                    : _sending
-                    ? 'Envoi en cours…'
-                    : 'Envoyer une notification',
-              ),
-              onPressed: _sending || _sent ? null : _notify,
+    return AbsorbPointer(
+      absorbing: details.isLoading || section.isLoading || users.isLoading,
+      child: VolunteerReminderComposer(
+        userId: volunteer.profileId,
+        dialogTitle: 'Relancer ${volunteer.displayName}',
+        message: message,
+        externalActionsEnabled: canConfirmNow,
+        fields: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (!canConfirmNow) Text(appointment),
+            Text(
+              canConfirmNow
+                  ? 'Une notification sur le site renouvelle le délai de confirmation de 24 h.'
+                  : 'Pour rouvrir le délai de confirmation de 24 h, envoie un rappel sur le site.',
             ),
+            if (_error != null)
+              Semantics(liveRegion: true, child: Text(_error!)),
+          ],
+        ),
+        notificationAction: (draft) => Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            key: const ValueKey('send-confirmation-notification'),
+            icon: const Icon(Icons.notifications_active_outlined),
+            label: Text(
+              _sent
+                  ? 'Notification envoyée'
+                  : _sending
+                  ? 'Envoi en cours…'
+                  : 'Envoyer une notification',
+            ),
+            onPressed: _sending || _sent || draft() == null
+                ? null
+                : () {
+                    final current = draft();
+                    if (current != null) _notify(current);
+                  },
           ),
-          if (_error != null) Semantics(liveRegion: true, child: Text(_error!)),
-        ],
+        ),
       ),
     );
   }

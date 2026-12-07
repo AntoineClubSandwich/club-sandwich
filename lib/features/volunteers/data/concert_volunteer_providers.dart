@@ -42,12 +42,13 @@ Future<void> sendVolunteerConfirmationReminder(
   WidgetRef ref, {
   required String concertId,
   required String applicationId,
+  String? message,
 }) async {
   final context = ref.context;
   try {
     await ref
         .read(concertVolunteerRepositoryProvider)
-        .remindVolunteerConfirmation(applicationId);
+        .remindVolunteerConfirmation(applicationId, message: message);
   } finally {
     if (context.mounted) {
       ref.invalidate(concertVolunteerSectionProvider(concertId));

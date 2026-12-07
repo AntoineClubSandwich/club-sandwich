@@ -1,7 +1,6 @@
 import 'package:club_sandwich/design_system/tokens/ds_typography.dart';
 import 'package:club_sandwich/features/auth/application/auth_providers.dart';
 import 'package:club_sandwich/features/auth/domain/user_account.dart';
-import 'package:club_sandwich/features/concerts/data/concert_providers.dart';
 import 'package:club_sandwich/features/concerts/domain/concert.dart';
 import 'package:club_sandwich/features/concerts/presentation/concert_formatters.dart';
 import 'package:club_sandwich/features/volunteers/data/concert_volunteer_providers.dart';
@@ -150,10 +149,14 @@ class _PlanningRoster extends ConsumerWidget {
         if (role == null) {
           role = 'Rôle à attribuer';
         } else if (!app.teamRoleLocked) {
-          role = '$role · à verrouiller';
+          role = '$role · rôle non verrouillé';
         }
       }
-      final details = <String>[?role];
+      final details = <String>[
+        ?role,
+        if (group == _ResponseGroup.confirmed && app.teamValidatedAt != null)
+          'Confirmation par l’admin',
+      ];
       if (group == _ResponseGroup.awaiting && canRemind) {
         final due = app.confirmationDueAt;
         if (user?.status == UserAccountStatus.disabled) {
@@ -230,21 +233,11 @@ class _PlanningRoster extends ConsumerWidget {
                           if (member.reminderId case final id?)
                             TextButton(
                               key: ValueKey('planning-remind-$id'),
-                              onPressed: () {
-                                ref.invalidate(
-                                  concertVolunteerSectionProvider(concert.id),
-                                );
-                                ref.invalidate(
-                                  concertDetailsProvider(concert.id),
-                                );
-                                showDialog<void>(
-                                  context: context,
-                                  builder: (_) => ConfirmationReminderDialog(
-                                    concertId: concert.id,
-                                    applicationId: id,
-                                  ),
-                                );
-                              },
+                              onPressed: () => showConfirmationReminder(
+                                ref,
+                                concertId: concert.id,
+                                applicationId: id,
+                              ),
                               child: Text(
                                 'Relancer',
                                 semanticsLabel:

@@ -94,6 +94,7 @@ class MaraudeOverview {
     this.pendingConfirmationCount = 0,
     this.confirmedCount = 0,
     this.confirmedLeaderCount = 0,
+    this.readyForTeamValidation,
     this.pendingCreditValidationCount = 0,
     required this.isAdmin,
     this.time,
@@ -126,6 +127,7 @@ class MaraudeOverview {
       pendingConfirmationCount:
           (json['pending_confirmation_count'] as num?)?.toInt() ?? 0,
       confirmedCount: (json['confirmed_count'] as num?)?.toInt() ?? 0,
+      readyForTeamValidation: json['ready_for_team_validation'] as bool?,
       confirmedLeaderCount:
           (json['confirmed_leader_count'] as num?)?.toInt() ?? 0,
       pendingCreditValidationCount:
@@ -162,6 +164,7 @@ class MaraudeOverview {
   final int pendingConfirmationCount;
   final int confirmedCount;
   final int confirmedLeaderCount;
+  final bool? readyForTeamValidation;
   final int pendingCreditValidationCount;
   final double? totalWeightKg;
   final int? estimatedMeals;
@@ -186,6 +189,7 @@ class MaraudeOverview {
     pendingConfirmationCount: pendingConfirmationCount,
     confirmedCount: confirmedCount,
     confirmedLeaderCount: confirmedLeaderCount,
+    readyForTeamValidation: readyForTeamValidation,
     pendingCreditValidationCount: pendingCreditValidationCount,
     isAdmin: isAdmin,
     time: time,
@@ -205,14 +209,10 @@ class MaraudeOverview {
   bool get isOpenForApplication =>
       maraudeStatus == MaraudeStatus.open && ownStatus == null;
 
-  /// Whether the team has confirmed enough members (3+, exactly one
-  /// confirmed team leader) for an admin to validate it — see
-  /// `set_maraude_status`'s `team_ready` gate, which enforces the same
-  /// rule server-side.
   bool get isReadyForTeamValidation =>
       maraudeStatus == MaraudeStatus.open &&
-      confirmedCount >= 3 &&
-      confirmedLeaderCount == 1;
+      (readyForTeamValidation ??
+          (confirmedCount >= 3 && confirmedLeaderCount == 1));
 
   DateTime get recommendedArrival {
     final value = cateringClosesAt;
