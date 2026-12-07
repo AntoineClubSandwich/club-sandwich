@@ -196,6 +196,7 @@ String? _destinationFor(WorkflowNotification notification) {
     return '/maraudes/${notification.concertId}';
   }
   return switch (notification.type) {
+    'stock_restock_requested' || 'box_stock_low' => '/stock',
     'invitation_delivered' ||
     'invitation_not_selected' ||
     'invitation_selected' => '/invitations',

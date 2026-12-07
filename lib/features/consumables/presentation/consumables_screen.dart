@@ -49,7 +49,7 @@ class _ConsumablesScreenState extends ConsumerState<ConsumablesScreen> {
       data: (items) {
         final normalized = _query.trim().toLowerCase();
         final visibleItems = widget.excludeBoxes
-            ? items.where((item) => item.unit != InventoryUnit.box)
+            ? items.where((item) => !item.isLegacyMealBox)
             : items;
         final filtered = visibleItems
             .where((item) {
@@ -408,7 +408,9 @@ class _ConsumableEditorState extends ConsumerState<_ConsumableEditor> {
                   decoration: const InputDecoration(labelText: 'Unité'),
                   items: [
                     for (final unit in InventoryUnit.values)
-                      if (!widget.excludeBoxes || unit != InventoryUnit.box)
+                      if (!widget.excludeBoxes ||
+                          unit != InventoryUnit.box ||
+                          widget.item?.unit == unit)
                         DropdownMenuItem(value: unit, child: Text(unit.label)),
                   ],
                   onChanged: (value) => setState(() => _unit = value ?? _unit),

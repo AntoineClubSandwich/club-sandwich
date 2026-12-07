@@ -1019,6 +1019,12 @@ List<_AppDestination> _destinationsFor(AppUserRole role) {
         selectedIcon: Icons.volunteer_activism,
         path: '/maraudes',
       ),
+      _AppDestination(
+        label: 'Stock',
+        icon: Icons.inventory_2_outlined,
+        selectedIcon: Icons.inventory_2,
+        path: '/stock',
+      ),
       invitations,
       _AppDestination(
         label: 'Carte des rencontres',

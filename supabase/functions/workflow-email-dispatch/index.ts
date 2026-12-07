@@ -138,14 +138,19 @@ async function sendEmail(
   const appUrl = Deno.env.get("APP_BASE_URL") ??
     "https://club-sandwich-preprod.netlify.app";
   const isBoxStockAlert = message.notificationType === "box_stock_low";
-  const actionLabel = isBoxStockAlert
-    ? "Commander des boîtes"
-    : "Ouvrir Club Sandwich";
+  const isRestock = message.notificationType === "stock_restock_requested";
+  const link = (isRestock || isBoxStockAlert)
+    ? message.body.match(/\n\nLien de commande : (https:\/\/[^\s]+)$/u)
+    : null;
+  const supplierUrl = link && URL.canParse(link[1]) ? link[1] : null;
+  if (supplierUrl && link) message = { ...message, body: message.body.slice(0, link.index) };
+  const actionLabel = supplierUrl ? "Ouvrir le lien de commande"
+    : isBoxStockAlert ? "Commander des boîtes" : "Ouvrir Club Sandwich";
   const appActionUrl = message.concertId
     ? `${appUrl}/#/maraudes/${message.concertId}`
-    : `${appUrl}/#/dashboard`;
-  const actionUrl = isBoxStockAlert ? boxOrderMailto() : appActionUrl;
-  const orderInstructions = isBoxStockAlert
+    : isRestock ? `${appUrl}/#/stock` : `${appUrl}/#/dashboard`;
+  const actionUrl = supplierUrl ?? (isBoxStockAlert ? boxOrderMailto() : appActionUrl);
+  const orderInstructions = isBoxStockAlert && !supplierUrl
     ? "Pour envoyer la commande, sélectionnez antoine@clubsandwich-records.com dans Outlook."
     : "";
   const textContent = [

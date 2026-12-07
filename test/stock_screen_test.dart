@@ -4,20 +4,60 @@ import 'package:club_sandwich/features/consumables/domain/consumable.dart';
 import 'package:club_sandwich/features/equipment/data/equipment_providers.dart';
 import 'package:club_sandwich/features/equipment/domain/equipment_asset.dart';
 import 'package:club_sandwich/features/consumables/presentation/consumables_screen.dart';
-import 'package:club_sandwich/features/stock/presentation/box_stock_panel.dart';
+import 'package:club_sandwich/features/stock/data/stock_reorder.dart';
 import 'package:club_sandwich/features/stock/presentation/stock_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+const _box = StockReference(
+  key: 'boxes',
+  name: 'Saladier carton kraft rond 750 mL',
+  url: 'https://example.test/boites',
+  quantity: 120,
+  cartonSize: 300,
+);
+
 void main() {
+  testWidgets('le bénévole peut signaler le stock sans accès à la gestion', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          stockReferencesProvider.overrideWith((ref) async => const [_box]),
+        ],
+        child: const MaterialApp(
+          home: StockScreen(
+            isAdmin: false,
+            initialSection: StockSection.equipment,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('À restocker'), findsOneWidget);
+    expect(find.text('Modifier la référence'), findsNothing);
+    expect(find.text('Parc matériel'), findsNothing);
+    expect(find.text('Ajouter une livraison'), findsNothing);
+  });
+
   testWidgets(
     'sépare boîtes, autres consommables et parc matériel sur la page Stock',
     (tester) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            boxStockProvider.overrideWith((ref) async => 120),
+            stockReferencesProvider.overrideWith(
+              (ref) async => const [
+                _box,
+                StockReference(
+                  key: "sacs",
+                  name: "Sacs kraft",
+                  url: "https://example.test/sacs",
+                ),
+              ],
+            ),
             consumablesProvider.overrideWith(
               (ref) async => [
                 _stockItem('Boîtes alimentaires', InventoryUnit.box),
@@ -27,7 +67,10 @@ void main() {
             equipmentLocationsProvider.overrideWith((ref) async => const []),
             equipmentAssetsProvider.overrideWith((ref) async => const []),
           ],
-          child: MaterialApp(theme: DsTheme.light, home: const StockScreen()),
+          child: MaterialApp(
+            theme: DsTheme.light,
+            home: const StockScreen(isAdmin: true),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -42,7 +85,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('900'), findsOneWidget);
       expect(
-        find.textContaining('Saladier carton kraft rond 750 mL'),
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.textContaining('Saladier carton kraft rond 750 mL'),
+        ),
         findsOneWidget,
       );
       final order = find.widgetWithText(TextFormField, 'Nombre de boîtes');
@@ -57,6 +103,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Sacs kraft'), findsOneWidget);
       expect(find.text('Boîtes alimentaires'), findsNothing);
+      await tester.tap(find.text('Gérer le stock manuel'));
+      await tester.pumpAndSettle();
       expect(find.text('Nouveau consommable'), findsOneWidget);
       await tester.tap(find.text('Nouveau consommable'));
       await tester.pumpAndSettle();
@@ -70,6 +118,8 @@ void main() {
       await tester.tap(find.text('Annuler'));
       await tester.pumpAndSettle();
 
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Parc matériel'));
       await tester.pumpAndSettle();
 
@@ -82,13 +132,16 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          boxStockProvider.overrideWith((ref) async => 120),
+          stockReferencesProvider.overrideWith((ref) async => const [_box]),
           consumablesProvider.overrideWith((ref) async => const []),
           equipmentAssetsProvider.overrideWith((ref) async => const []),
         ],
         child: MaterialApp(
           theme: DsTheme.light,
-          home: const StockScreen(initialSection: StockSection.equipment),
+          home: const StockScreen(
+            isAdmin: true,
+            initialSection: StockSection.equipment,
+          ),
         ),
       ),
     );
@@ -111,11 +164,14 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          boxStockProvider.overrideWith((ref) async => 120),
+          stockReferencesProvider.overrideWith((ref) async => const [_box]),
           consumablesProvider.overrideWith((ref) async => const []),
           equipmentAssetsProvider.overrideWith((ref) async => const []),
         ],
-        child: MaterialApp(theme: DsTheme.light, home: const StockScreen()),
+        child: MaterialApp(
+          theme: DsTheme.light,
+          home: const StockScreen(isAdmin: true),
+        ),
       ),
     );
     await tester.pumpAndSettle();

@@ -401,24 +401,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('1. Préparation'), findsOneWidget);
-      expect(
-        find.text('Avez-vous bien tout le matériel nécessaire ?'),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining('les sacs, les cabas et le pack logistique'),
-        findsOneWidget,
-      );
-      // Tant que le matériel n'est pas confirmé, on ne peut pas continuer.
-      final validate = find.text('Valider et continuer');
-      await tester.ensureVisible(validate);
-      await tester.pumpAndSettle();
-      await tester.tap(validate);
-      await tester.pumpAndSettle();
       expect(repository.preparationValidationCount, 0);
-
-      await tester.tap(find.text('OUI'));
-      await tester.pumpAndSettle();
+      final validate = find.text('J’ai le matériel, passer à la collecte');
       await tester.ensureVisible(validate);
       await tester.pumpAndSettle();
       await tester.tap(validate);

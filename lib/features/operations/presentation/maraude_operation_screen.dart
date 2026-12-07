@@ -41,7 +41,7 @@ class _MaraudeOperationScreenState
   final _beneficiaries = TextEditingController();
   final _distributionComment = TextEditingController();
   var _distributionInitialized = false;
-  var _equipmentConfirmed = false;
+
   var _saving = false;
   var _recordingEncounter = false;
 
@@ -171,8 +171,6 @@ class _MaraudeOperationScreenState
     MaraudeOperationalStep.preparation => _PreparationStep(
       saving: _saving,
       active: current == viewed,
-      equipmentConfirmed: _equipmentConfirmed,
-      onConfirmEquipment: () => setState(() => _equipmentConfirmed = true),
       onValidate: () => _validatePreparation(data),
     ),
     MaraudeOperationalStep.collection => _CollectionStep(
@@ -575,37 +573,26 @@ class _PreparationStep extends StatelessWidget {
   const _PreparationStep({
     required this.saving,
     required this.active,
-    required this.equipmentConfirmed,
-    required this.onConfirmEquipment,
     required this.onValidate,
   });
   final bool saving;
   final bool active;
-  final bool equipmentConfirmed;
-  final VoidCallback onConfirmEquipment;
   final VoidCallback onValidate;
 
   @override
   Widget build(BuildContext context) => _StepCard(
     title: '1. Préparation',
-    subtitle: 'Confirmez le matériel emporté.',
+    subtitle:
+        'Vérifiez que vous avez le matériel nécessaire. Les boîtes seront déduites des plats renseignés à la collecte.',
     children: [
-      Text('Matériel', style: DsTypography.h3),
-      const SizedBox(height: DsSpacing.xs),
-      _YesConfirmation(
-        question: 'Avez-vous bien tout le matériel nécessaire ?',
-        hint: _equipmentDefinition,
-        confirmed: equipmentConfirmed || !active,
-        enabled: active,
-        onConfirm: onConfirmEquipment,
-      ),
-      const SizedBox(height: DsSpacing.xl),
       DsPrimaryButton(
-        label: active ? 'Valider et continuer' : 'Préparation validée',
+        label: active
+            ? 'J’ai le matériel, passer à la collecte'
+            : 'Préparation validée',
         icon: Icons.arrow_forward,
         isLoading: saving,
         isFullWidth: true,
-        onPressed: active && equipmentConfirmed ? onValidate : null,
+        onPressed: active && !saving ? onValidate : null,
       ),
     ],
   );

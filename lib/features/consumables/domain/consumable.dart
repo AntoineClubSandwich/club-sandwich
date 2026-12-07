@@ -58,12 +58,14 @@ class Consumable {
     required this.createdAt,
     required this.updatedAt,
     this.storageLocation,
+    this.isLegacyMealBox = false,
   });
 
   factory Consumable.fromJson(Map<String, dynamic> json) => Consumable(
     id: json['id'] as String,
     name: json['name'] as String,
     category: json['category'] as String,
+    isLegacyMealBox: json['is_legacy_meal_box'] == true,
     currentQuantity: (json['current_quantity'] as num).toDouble(),
     unit: InventoryUnit.fromJson(json['unit'] as String),
     alertThreshold: (json['alert_threshold'] as num).toDouble(),
@@ -80,6 +82,7 @@ class Consumable {
   final InventoryUnit unit;
   final double alertThreshold;
   final String? storageLocation;
+  final bool isLegacyMealBox;
   final bool isArchived;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -103,6 +106,7 @@ class Consumable {
           unit == other.unit &&
           alertThreshold == other.alertThreshold &&
           storageLocation == other.storageLocation &&
+          isLegacyMealBox == other.isLegacyMealBox &&
           isArchived == other.isArchived;
 
   @override
@@ -114,6 +118,7 @@ class Consumable {
     unit,
     alertThreshold,
     storageLocation,
+    isLegacyMealBox,
     isArchived,
   );
 }

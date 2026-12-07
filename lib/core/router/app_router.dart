@@ -214,12 +214,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: AppRoutes.stock,
-            builder: (context, state) => StockScreen(
-              initialSection: switch (state.uri.queryParameters['section']) {
-                'equipment' => StockSection.equipment,
-                'consumables' => StockSection.consumables,
-                _ => StockSection.boxes,
-              },
+            builder: (context, state) => Consumer(
+              builder: (_, ref, _) => StockScreen(
+                isAdmin:
+                    ref.watch(currentUserContextProvider).value?.role ==
+                    AppUserRole.admin,
+                initialSection: switch (state.uri.queryParameters['section']) {
+                  'equipment' => StockSection.equipment,
+                  'consumables' => StockSection.consumables,
+                  _ => StockSection.boxes,
+                },
+              ),
             ),
           ),
           GoRoute(
@@ -288,6 +293,8 @@ bool _isAllowed(AppUserRole role, String location) {
       AppRoutes.account,
     },
     AppUserRole.volunteer => {
+      AppRoutes.stock,
+      AppRoutes.consumables,
       AppRoutes.dashboard,
       AppRoutes.maraudes,
       AppRoutes.invitations,

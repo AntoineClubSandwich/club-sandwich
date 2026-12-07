@@ -30,6 +30,7 @@ import 'package:club_sandwich/shared/widgets/document_template_download_link.dar
 import 'package:club_sandwich/shared/widgets/inline_document_preview.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'volunteer_email_card.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -99,6 +100,8 @@ class ProfileScreen extends ConsumerWidget {
                 const SizedBox(height: DsSpacing.md),
                 const _NotificationSettingsCard(),
                 if (userContext?.role == AppUserRole.volunteer) ...[
+                  const SizedBox(height: DsSpacing.md),
+                  const VolunteerEmailCard(),
                   const SizedBox(height: DsSpacing.md),
                   const _VolunteerPrivateInformation(),
                   const SizedBox(height: DsSpacing.md),

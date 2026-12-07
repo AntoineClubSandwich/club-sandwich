@@ -287,7 +287,7 @@ void main() {
     expect(find.text('Mes maraudes'), findsOneWidget);
     expect(find.text('Invitations'), findsOneWidget);
     expect(find.text('Mon profil'), findsOneWidget);
-    expect(find.text('Stock'), findsNothing);
+    expect(find.text('Stock'), findsOneWidget);
     expect(find.text('Administration'), findsNothing);
     expect(find.text('Carte des rencontres'), findsOneWidget);
   });

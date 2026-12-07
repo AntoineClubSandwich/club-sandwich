@@ -52,6 +52,16 @@ class AuthRepository {
     }
   }
 
+  Future<void> requestEmailChange(
+    String email, {
+    required String redirectTo,
+  }) async {
+    await _client.auth.updateUser(
+      UserAttributes(email: email),
+      emailRedirectTo: redirectTo,
+    );
+  }
+
   Future<void> updatePassword(String password) async {
     await _client.auth.updateUser(UserAttributes(password: password));
   }

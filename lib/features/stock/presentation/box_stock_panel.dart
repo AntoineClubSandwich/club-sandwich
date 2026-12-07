@@ -1,23 +1,17 @@
 import 'package:club_sandwich/core/supabase/supabase_provider.dart';
 import 'package:club_sandwich/design_system/tokens/ds_spacing.dart';
 import 'package:club_sandwich/shared/utils/error_messages.dart';
-import 'package:club_sandwich/shared/widgets/app_state_panel.dart';
+import '../data/stock_reorder.dart';
+import 'reorder_actions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
-final boxStockProvider = FutureProvider.autoDispose<num?>((ref) async {
-  final row = await ref
-      .watch(supabaseClientProvider)
-      .from('box_stock')
-      .select('quantity, initialized_at')
-      .single();
-  return row['initialized_at'] == null ? null : row['quantity'] as num;
-});
-
 class BoxStockPanel extends ConsumerStatefulWidget {
-  const BoxStockPanel({super.key});
+  const BoxStockPanel({required this.item, required this.isAdmin, super.key});
+  final StockReference item;
+  final bool isAdmin;
 
   @override
   ConsumerState<BoxStockPanel> createState() => _BoxStockPanelState();
@@ -92,7 +86,7 @@ class _BoxStockPanelState extends ConsumerState<BoxStockPanel> {
             },
           );
       _pendingReceipt = null;
-      ref.invalidate(boxStockProvider);
+      ref.invalidate(stockReferencesProvider);
     } catch (error) {
       if (mounted) {
         _showMessage(describeError(error, 'Impossible de modifier le stock.'));
@@ -102,9 +96,8 @@ class _BoxStockPanelState extends ConsumerState<BoxStockPanel> {
     }
   }
 
-  static const _boxesPerCarton = 300;
-  static const _boxReference =
-      'Saladier carton kraft rond 750 mL | Carton de 300 unités';
+  int get _boxesPerCarton => widget.item.cartonSize!;
+  String get _boxReference => widget.item.name;
 
   void _showOrderDialog() {
     final formKey = GlobalKey<FormState>();
@@ -118,7 +111,7 @@ class _BoxStockPanelState extends ConsumerState<BoxStockPanel> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(_boxReference),
+              Text(_boxReference),
               const SizedBox(height: DsSpacing.md),
               TextFormField(
                 initialValue: '${_boxesPerCarton * 3}',
@@ -206,59 +199,52 @@ class _BoxStockPanelState extends ConsumerState<BoxStockPanel> {
 
   @override
   Widget build(BuildContext context) {
-    return ref
-        .watch(boxStockProvider)
-        .when(
-          loading: () => const AppLoadingState(label: 'Chargement du stock'),
-          error: (error, _) => AppErrorState(
-            message: describeError(
-              error,
-              'Impossible de charger le stock de boîtes.',
-            ),
-            onRetry: () => ref.invalidate(boxStockProvider),
-          ),
-          data: (quantity) => ListView(
-            padding: const EdgeInsets.all(DsSpacing.xl),
-            children: [
-              Text(
-                quantity == null
+    final quantity = widget.item.quantity;
+    return ListView(
+      padding: const EdgeInsets.all(DsSpacing.xl),
+      children: [
+        Text(
+          quantity == null
+              ? (widget.isAdmin
                     ? 'Stock de départ à saisir'
-                    : '$quantity boîtes en stock',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              if (quantity != null && quantity <= 120)
-                const Text(
-                  'Stock bas · Il est temps de recommander des boîtes.',
+                    : 'Stock de départ en attente')
+              : '$quantity boîtes en stock',
+          style: Theme.of(context).textTheme.headlineSmall,
+        ),
+        if (quantity != null && quantity <= 120)
+          const Text('Stock bas · Il est temps de recommander des boîtes.'),
+        const SizedBox(height: DsSpacing.lg),
+        if (widget.isAdmin)
+          Wrap(
+            spacing: DsSpacing.md,
+            runSpacing: DsSpacing.sm,
+            children: [
+              FilledButton.icon(
+                onPressed: _saving
+                    ? null
+                    : () => _record(initialize: quantity == null),
+                icon: const Icon(Icons.add),
+                label: Text(
+                  quantity == null
+                      ? 'Saisir le stock de départ'
+                      : 'Ajouter une livraison',
                 ),
-              const SizedBox(height: DsSpacing.lg),
-              Wrap(
-                spacing: DsSpacing.md,
-                runSpacing: DsSpacing.sm,
-                children: [
-                  FilledButton.icon(
-                    onPressed: _saving
-                        ? null
-                        : () => _record(initialize: quantity == null),
-                    icon: const Icon(Icons.add),
-                    label: Text(
-                      quantity == null
-                          ? 'Saisir le stock de départ'
-                          : 'Ajouter une livraison',
-                    ),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _showOrderDialog,
-                    icon: const Icon(Icons.mail_outline),
-                    label: const Text('Commander des boîtes'),
-                  ),
-                ],
               ),
-              const SizedBox(height: DsSpacing.sm),
-              const Text(
-                'Pour envoyer la commande, sélectionnez antoine@clubsandwich-records.com dans Outlook.',
+              OutlinedButton.icon(
+                onPressed: _showOrderDialog,
+                icon: const Icon(Icons.mail_outline),
+                label: const Text('Commander des boîtes'),
               ),
             ],
           ),
-        );
+        const SizedBox(height: DsSpacing.sm),
+        if (widget.isAdmin)
+          const Text(
+            'Pour envoyer la commande, sélectionnez antoine@clubsandwich-records.com dans Outlook.',
+          ),
+        const SizedBox(height: 16),
+        ReorderActions(item: widget.item, isAdmin: widget.isAdmin),
+      ],
+    );
   }
 }
