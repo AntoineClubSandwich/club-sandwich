@@ -312,7 +312,7 @@ select throws_ok(
     )
   $$,
   '22023',
-  'L’équipe doit comprendre un chef d’équipe et au moins deux autres bénévoles',
+  'L’équipe doit comprendre au moins 2 bénévoles, dont un chef d’équipe.',
   'Une équipe d’un bénévole est refusée'
 );
 
@@ -324,7 +324,7 @@ select throws_ok(
     )
   $$,
   '22023',
-  'L’équipe doit comprendre un chef d’équipe et au moins deux autres bénévoles',
+  'L’équipe doit comprendre au moins 2 bénévoles, dont un chef d’équipe.',
   'Une équipe vide est refusée'
 );
 

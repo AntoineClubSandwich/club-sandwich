@@ -348,13 +348,13 @@ select throws_ok(
   $$
     select public.set_maraude_status(
       '82000000-0000-0000-0000-000000000001',
-      'team_ready'::public.maraude_status,
+      'in_progress'::public.maraude_status,
       null
     )
   $$,
   '22023',
-  'Trois bénévoles confirmés sont requis, dont exactement un chef d’équipe',
-  'L’administrateur ne peut pas valider une équipe incomplète'
+  '2 bénévoles confirmés sont requis, dont exactement un chef d’équipe, avant de démarrer',
+  'L’administrateur ne peut pas démarrer avec une seule participation confirmée'
 );
 
 select set_config(

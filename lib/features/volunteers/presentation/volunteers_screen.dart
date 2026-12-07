@@ -513,6 +513,9 @@ MaraudeCalendarItem _volunteerCalendarItem(MaraudeOverview maraude) {
     time: maraude.time,
     venueName: maraude.venueName,
     selectedVolunteerCount: maraude.selectedCount,
+    countTarget: maraude.selectedCount < minimumMaraudeTeamSize
+        ? minimumMaraudeTeamSize
+        : null,
     statusLabel: label,
     tone: tone,
   );

@@ -3,6 +3,8 @@ import 'package:club_sandwich/features/concerts/domain/maraude_operation.dart';
 import 'package:club_sandwich/features/distributions/domain/maraude_distribution.dart';
 import 'package:club_sandwich/features/venues/domain/venue.dart';
 
+const minimumMaraudeTeamSize = 2;
+
 enum ConcertStatus {
   planned('planned'),
   confirmed('confirmed'),

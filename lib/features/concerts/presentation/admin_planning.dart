@@ -87,6 +87,8 @@ class _AdminPlanningState extends ConsumerState<AdminPlanning> {
     final selected =
         concerts.where((concert) => concert.id == _selectedId).firstOrNull ??
         concerts.first;
+    final selectedOverview = byId[selected.id];
+    final confirmed = selectedOverview?.confirmedCount;
     return SliverLayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.crossAxisExtent >= 820;
@@ -226,9 +228,9 @@ class _AdminPlanningState extends ConsumerState<AdminPlanning> {
                                       case final time?)
                                     'Rendez-vous à $time',
                                 ].join(' · '),
-                                detail: byId[selected.id] == null
+                                detail: confirmed == null
                                     ? null
-                                    : '${byId[selected.id]!.confirmedCount} / 3 confirmés',
+                                    : '$confirmed confirmé${confirmed > 1 ? 's' : ''} · minimum $minimumMaraudeTeamSize',
                               ),
                               Row(
                                 children: [
@@ -236,7 +238,7 @@ class _AdminPlanningState extends ConsumerState<AdminPlanning> {
                                     child: Text(
                                       _staffing(
                                         selected,
-                                        byId[selected.id],
+                                        selectedOverview,
                                         widget.archived,
                                       ),
                                       style: DsTypography.label,
@@ -282,14 +284,15 @@ String _staffing(Concert concert, MaraudeOverview? item, bool archived) {
   }
   if (item.isReadyForTeamValidation) return 'Équipe prête à valider';
   if (concert.maraudeStatus == MaraudeStatus.open) {
-    final missing = 3 - item.selectedCount;
+    final missing = minimumMaraudeTeamSize - item.selectedCount;
     if (missing <= 0) return 'Rôles à vérifier';
     return missing == 1 ? '1 place à pourvoir' : '$missing places à pourvoir';
   }
-  if (item.confirmedCount >= 3 && item.confirmedLeaderCount == 1) {
+  if (item.confirmedCount >= minimumMaraudeTeamSize &&
+      item.confirmedLeaderCount == 1) {
     return 'Équipe complète';
   }
-  final needed = 3 - item.confirmedCount;
+  final needed = minimumMaraudeTeamSize - item.confirmedCount;
   if (needed <= 0) return 'Responsable à confirmer';
   if (needed == 1 && item.confirmedLeaderCount == 0) {
     return 'Responsable à trouver';

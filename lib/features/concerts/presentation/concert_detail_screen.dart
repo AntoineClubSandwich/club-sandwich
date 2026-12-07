@@ -2639,8 +2639,6 @@ class _VolunteersSection extends ConsumerStatefulWidget {
 }
 
 class _VolunteersSectionState extends ConsumerState<_VolunteersSection> {
-  static const _minimumTeamSize = 3;
-
   bool _isSubmitting = false;
   int _mobileTeamView = 0;
   final Set<String> _updatingApplications = {};
@@ -2843,7 +2841,6 @@ class _VolunteersSectionState extends ConsumerState<_VolunteersSection> {
 
     final summary = _TeamBuilderSummary(
       applications: data.applications,
-      minimumTeamSize: _minimumTeamSize,
       maraudeStatus: widget.maraudeStatus,
       canValidate: data.isAdmin,
       isSubmitting: _isSubmitting,
@@ -3786,7 +3783,6 @@ class _RosterLine extends StatelessWidget {
 class _TeamBuilderSummary extends StatelessWidget {
   const _TeamBuilderSummary({
     required this.applications,
-    required this.minimumTeamSize,
     required this.maraudeStatus,
     required this.canValidate,
     required this.isSubmitting,
@@ -3794,7 +3790,6 @@ class _TeamBuilderSummary extends StatelessWidget {
   });
 
   final List<ConcertVolunteerApplication> applications;
-  final int minimumTeamSize;
   final MaraudeStatus maraudeStatus;
   final bool canValidate;
   final bool isSubmitting;
@@ -3814,7 +3809,7 @@ class _TeamBuilderSummary extends StatelessWidget {
             .where((member) => member.teamRole == MaraudeRole.teamLeader)
             .length ==
         1;
-    final hasMinimumSize = team.length >= minimumTeamSize;
+    final hasMinimumSize = team.length >= minimumMaraudeTeamSize;
     final rolesAssigned = team.every((member) => member.teamRole != null);
     final isValidTeam = hasMinimumSize && hasLeader && rolesAssigned;
     final confirmedCount = team
@@ -3843,7 +3838,7 @@ class _TeamBuilderSummary extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              '${team.length} / $minimumTeamSize bénévoles',
+              '${team.length} bénévole${team.length > 1 ? 's' : ''} · minimum $minimumMaraudeTeamSize',
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 4),
@@ -3889,7 +3884,7 @@ class _TeamBuilderSummary extends StatelessWidget {
                 Expanded(
                   child: Text(
                     !hasMinimumSize
-                        ? 'Ajoutez au moins $minimumTeamSize bénévoles.'
+                        ? 'Sélectionnez au moins $minimumMaraudeTeamSize bénévoles.'
                         : !hasLeader
                         ? 'Attribuez le rôle de chef d’équipe à une personne.'
                         : !rolesAssigned

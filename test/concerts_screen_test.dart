@@ -515,7 +515,7 @@ void main() {
         date: DateTime(now.year, now.month, now.day),
         time: '21:30:00',
         venue: testVenue,
-        selectedVolunteerCount: 3,
+        selectedVolunteerCount: 2,
       ),
     ]);
 
@@ -524,7 +524,7 @@ void main() {
 
     expect(find.byKey(const ValueKey('month-agenda')), findsOneWidget);
     expect(find.text('Artiste agenda'), findsOneWidget);
-    expect(find.text('3/3 bénévoles'), findsOneWidget);
+    expect(find.text('2 bénévoles'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('agenda-concert-agenda-id')));
     await tester.pumpAndSettle();

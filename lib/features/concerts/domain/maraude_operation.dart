@@ -212,7 +212,8 @@ class MaraudeOverview {
   bool get isReadyForTeamValidation =>
       maraudeStatus == MaraudeStatus.open &&
       (readyForTeamValidation ??
-          (confirmedCount >= 3 && confirmedLeaderCount == 1));
+          (confirmedCount >= minimumMaraudeTeamSize &&
+              confirmedLeaderCount == 1));
 
   DateTime get recommendedArrival {
     final value = cateringClosesAt;

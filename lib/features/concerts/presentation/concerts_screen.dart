@@ -1121,6 +1121,9 @@ MaraudeCalendarItem _concertCalendarItem(Concert concert) {
     time: concert.time,
     venueName: concert.venueName ?? 'Salle non renseignée',
     selectedVolunteerCount: concert.selectedVolunteerCount,
+    countTarget: concert.selectedVolunteerCount < minimumMaraudeTeamSize
+        ? minimumMaraudeTeamSize
+        : null,
     statusLabel: label,
     tone: tone,
   );

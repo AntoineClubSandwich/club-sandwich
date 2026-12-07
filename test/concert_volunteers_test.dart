@@ -1255,7 +1255,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey('team-mobile-tabs')));
     await tester.tap(find.text('Équipe').last);
     await tester.pump();
-    expect(find.text('2 / 3 bénévoles'), findsOneWidget);
+    expect(find.text('2 bénévoles · minimum 2'), findsOneWidget);
     // Camille has no role yet (selecting no longer defaults one, see
     // e52fdaf), so she isn't listed under any role heading here - but she
     // must still be reachable to give her one, which is the point of this
@@ -1576,7 +1576,7 @@ void main() {
       await tester.ensureVisible(select);
       await tester.tap(select);
       await tester.pumpAndSettle();
-      expect(find.text('Ajoutez au moins 3 bénévoles.'), findsOneWidget);
+      expect(find.text('Sélectionnez au moins 2 bénévoles.'), findsOneWidget);
     },
   );
 
@@ -1615,7 +1615,7 @@ void main() {
       repository.applications.single.status,
       ConcertVolunteerStatus.notSelected,
     );
-    expect(find.text('Ajoutez au moins 3 bénévoles.'), findsOneWidget);
+    expect(find.text('Sélectionnez au moins 2 bénévoles.'), findsOneWidget);
   });
 
   testWidgets('empêche plusieurs chefs d’équipe', (tester) async {
@@ -1824,8 +1824,8 @@ void main() {
     await tester.ensureVisible(find.byKey(const ValueKey('team-mobile-tabs')));
     await tester.tap(find.text('Équipe').last);
     await tester.pump();
-    expect(find.text('1 / 3 bénévoles'), findsOneWidget);
-    expect(find.text('Ajoutez au moins 3 bénévoles.'), findsOneWidget);
+    expect(find.text('1 bénévole · minimum 2'), findsOneWidget);
+    expect(find.text('Sélectionnez au moins 2 bénévoles.'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const ValueKey('team-mobile-tabs')));
     await tester.tap(find.text('Volontaires').last);
     await tester.pump();
@@ -1866,6 +1866,40 @@ void main() {
 
     expect(selectedCard, findsOneWidget);
     expect(pendingCard, findsNothing);
+  });
+
+  testWidgets('propose la validation dès que le binôme a ses rôles', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 900);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final repository = _FakeConcertVolunteerRepository(
+      isAdmin: true,
+      applications: [
+        _application(
+          id: 'chef',
+          userId: 'user-chef',
+          status: ConcertVolunteerStatus.selected,
+          confirmationStatus: VolunteerConfirmationStatus.pending,
+          teamRole: MaraudeRole.teamLeader,
+        ),
+        _application(
+          id: 'binome',
+          userId: 'user-binome',
+          status: ConcertVolunteerStatus.selected,
+          confirmationStatus: VolunteerConfirmationStatus.pending,
+          teamRole: MaraudeRole.logistics,
+        ),
+      ],
+    );
+    await _pumpDetail(tester, repository);
+    expect(find.text('2 bénévoles · minimum 2'), findsOneWidget);
+    final button = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('validate-team-from-summary')),
+    );
+    expect(button.onPressed, isNotNull);
   });
 
   testWidgets('affiche les deux colonnes desktop et le résumé des rôles', (
@@ -1923,7 +1957,7 @@ void main() {
 
     expect(find.byKey(const ValueKey('team-builder-desktop')), findsOneWidget);
     expect(find.byType(DataTable), findsNothing);
-    expect(find.text('4 / 3 bénévoles'), findsOneWidget);
+    expect(find.text('4 bénévoles · minimum 2'), findsOneWidget);
     expect(
       find.text(
         'Valider la maraude confirme la participation de toute l’équipe sélectionnée.',

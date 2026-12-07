@@ -164,7 +164,7 @@ class MaraudeCalendarItem {
     required this.tone,
     this.time,
     this.countLabel = 'bénévoles',
-    this.countTarget = 3,
+    this.countTarget,
   });
 
   final String id;
